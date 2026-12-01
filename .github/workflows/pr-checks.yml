@@ -1,0 +1,82 @@
+name: PR Checks
+
+on:
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  quick-checks:
+    name: Quick Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspaces=false
+
+      - name: Install shared
+        run: cd shared && npm ci && npm run build
+
+      - name: TypeCheck shared
+        run: cd shared && npx tsc --noEmit
+
+      - name: Lint shared
+        run: cd shared && npm run lint
+
+      - name: Install backend
+        run: cd backend && npm ci
+
+      - name: TypeCheck backend
+        run: cd backend && npx tsc --noEmit
+
+      - name: Lint backend
+        run: cd backend && npm run lint
+
+      - name: Install frontend
+        run: cd frontend && npm ci
+
+      - name: TypeCheck frontend
+        run: cd frontend && npx tsc --noEmit
+
+      - name: Lint frontend
+        run: cd frontend && npm run lint
+
+  python-checks:
+    name: Python Checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install payroll-engine
+        run: |
+          cd services/payroll-engine
+          pip install -e .[dev]
+
+      - name: Check payroll-engine
+        run: |
+          cd services/payroll-engine
+          ruff check .
+          mypy app
+
+      - name: Install analytics
+        run: |
+          cd services/analytics
+          pip install -e .[dev]
+
+      - name: Check analytics
+        run: |
+          cd services/analytics
+          ruff check .
+          mypy app

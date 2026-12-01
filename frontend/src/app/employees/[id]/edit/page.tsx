@@ -1,0 +1,350 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useRouter, useParams } from 'next/navigation';
+import { api } from '@/lib/api';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { ArrowLeft, Loader2, CheckCircle } from 'lucide-react';
+import Link from 'next/link';
+import toast from 'react-hot-toast';
+import { Department, Position, User, Employee } from '@/types';
+
+const employeeSchema = z.object({
+  userId: z.string().uuid('Invalid user selection'),
+  employeeNumber: z.string().min(1, 'Employee number is required').max(50),
+  departmentId: z.string().uuid('Department is required'),
+  positionId: z.string().uuid('Position is required'),
+  managerId: z.string().uuid().optional().or(z.literal('')),
+  hireDate: z.string().min(1, 'Hire date is required'),
+  terminationDate: z.string().optional().or(z.literal('')),
+  employmentStatus: z.enum(['active', 'onboarding', 'on_leave', 'terminated', 'suspended']),
+  salary: z.coerce.number().positive('Salary must be positive'),
+  currency: z.string().length(3, 'Currency must be 3 characters'),
+  payFrequency: z.enum(['weekly', 'biweekly', 'semimonthly', 'monthly']),
+  dateOfBirth: z.string().optional().or(z.literal('')),
+  gender: z.string().optional(),
+  nationality: z.string().optional(),
+  maritalStatus: z.string().optional(),
+}).refine(data => !data.terminationDate || new Date(data.terminationDate) >= new Date(data.hireDate), {
+  message: 'Termination date must be after hire date',
+  path: ['terminationDate']
+});
+
+type EmployeeForm = z.infer<typeof employeeSchema>;
+
+export default function EmployeeEditPage() {
+  const router = useRouter();
+  const params = useParams();
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [managers, setManagers] = useState<Employee[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    watch,
+    formState: { errors }
+  } = useForm<EmployeeForm>({
+    resolver: zodResolver(employeeSchema),
+    defaultValues: {
+      currency: 'USD',
+      payFrequency: 'monthly',
+      employmentStatus: 'active'
+    }
+  });
+
+  useEffect(() => {
+    const fetchDependencies = async () => {
+      try {
+        const [deptsRes, usersRes, managersRes] = await Promise.all([
+          api.get('/departments?limit=100&isActive=true'),
+          api.get('/users?limit=100&isActive=true'),
+          api.get('/employees?limit=100&employmentStatus=active')
+        ]);
+        setDepartments(deptsRes.data.data);
+        setUsers(usersRes.data.data.filter((u: User) => !u.employeeId));
+        setManagers(managersRes.data.data);
+      } catch (err) {
+        console.error('Failed to fetch dependencies:', err);
+      }
+    };
+    fetchDependencies();
+  }, []);
+
+  useEffect(() => {
+    const fetchEmployee = async () => {
+      try {
+        setLoading(true);
+        const response = await api.get(`/employees/${params.id}`);
+        const emp = response.data.data;
+        
+        setValue('userId', emp.userId);
+        setValue('employeeNumber', emp.employeeNumber);
+        setValue('departmentId', emp.departmentId);
+        setValue('positionId', emp.positionId);
+        setValue('managerId', emp.managerId || '');
+        setValue('hireDate', emp.hireDate.split('T')[0]);
+        setValue('terminationDate', emp.terminationDate?.split('T')[0] || '');
+        setValue('employmentStatus', emp.employmentStatus);
+        setValue('salary', emp.salary);
+        setValue('currency', emp.currency);
+        setValue('payFrequency', emp.payFrequency);
+        setValue('dateOfBirth', emp.dateOfBirth?.split('T')[0] || '');
+        setValue('gender', emp.gender || '');
+        setValue('nationality', emp.nationality || '');
+        setValue('maritalStatus', emp.maritalStatus || '');
+        
+        await fetchPositions(emp.departmentId);
+      } catch (err: any) {
+        setError(err.response?.data?.error?.message || 'Failed to load employee');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchEmployee();
+  }, [params.id]);
+
+  const fetchPositions = async (departmentId: string) => {
+    try {
+      const response = await api.get(`/positions?departmentId=${departmentId}&isActive=true&limit=100`);
+      setPositions(response.data.data);
+    } catch (err) {
+      console.error('Failed to fetch positions:', err);
+    }
+  };
+
+  const watchedDepartmentId = watch('departmentId');
+  useEffect(() => {
+    if (watchedDepartmentId) {
+      fetchPositions(watchedDepartmentId);
+      setValue('positionId', '');
+    }
+  }, [watchedDepartmentId]);
+
+  const onSubmit = async (data: EmployeeForm) => {
+    setSubmitting(true);
+    try {
+      const payload = {
+        ...data,
+        managerId: data.managerId || undefined,
+        terminationDate: data.terminationDate || undefined,
+        dateOfBirth: data.dateOfBirth || undefined,
+        gender: data.gender || undefined,
+        nationality: data.nationality || undefined,
+        maritalStatus: data.maritalStatus || undefined,
+      };
+
+      await api.patch(`/employees/${params.id}`, payload);
+      toast.success('Employee updated successfully');
+      router.push(`/employees/${params.id}`);
+    } catch (err: any) {
+      const message = err.response?.data?.error?.message || 'Failed to update employee';
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="flex items-center justify-center h-64">
+          <LoadingSpinner size="lg" />
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <DashboardLayout>
+        <div className="text-center py-12">
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">Error</h2>
+          <p className="text-gray-600 mb-4">{error}</p>
+          <Link href="/employees" className="btn-primary">Back to Employees</Link>
+        </div>
+      </DashboardLayout>
+    );
+  }
+
+  return (
+    <DashboardLayout>
+      <form onSubmit={handleSubmit(onSubmit)} className="max-w-3xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <Link href={`/employees/${params.id}`} className="flex items-center text-gray-600 hover:text-gray-900 mb-4">
+              <ArrowLeft className="w-5 h-5 mr-2" />
+              Back to Employee
+            </Link>
+            <h1 className="text-2xl font-bold text-gray-900">Edit Employee</h1>
+            <p className="text-gray-600 mt-1">Update employee information</p>
+          </div>
+        </div>
+
+        <div className="card p-6 space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="label">User Account <span className="text-red-500">*</span></label>
+              <select {...register('userId')} className="input" disabled>
+                <option value="">Select user</option>
+                {users.map(u => (
+                  <option key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.email})</option>
+                ))}
+              </select>
+              {errors.userId && <p className="mt-1 text-sm text-red-600">{errors.userId.message}</p>}
+            </div>
+
+            <div>
+              <label className="label">Employee Number <span className="text-red-500">*</span></label>
+              <input {...register('employeeNumber')} className="input" placeholder="EMP-XXXXXX" disabled />
+              {errors.employeeNumber && <p className="mt-1 text-sm text-red-600">{errors.employeeNumber.message}</p>}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="label">Department <span className="text-red-500">*</span></label>
+              <select {...register('departmentId')} className="input">
+                <option value="">Select department</option>
+                {departments.map(d => (
+                  <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
+                ))}
+              </select>
+              {errors.departmentId && <p className="mt-1 text-sm text-red-600">{errors.departmentId.message}</p>}
+            </div>
+
+            <div>
+              <label className="label">Position <span className="text-red-500">*</span></label>
+              <select {...register('positionId')} className="input" disabled={positions.length === 0}>
+                <option value="">Select position</option>
+                {positions.map(p => (
+                  <option key={p.id} value={p.id}>{p.title} ({p.code}) - Grade {p.grade}</option>
+                ))}
+              </select>
+              {errors.positionId && <p className="mt-1 text-sm text-red-600">{errors.positionId.message}</p>}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="label">Manager</label>
+              <select {...register('managerId')} className="input">
+                <option value="">No manager</option>
+                {managers.map(m => (
+                  <option key={m.id} value={m.id}>{m.user?.firstName} {m.user?.lastName} ({m.employeeNumber})</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="label">Employment Status <span className="text-red-500">*</span></label>
+              <select {...register('employmentStatus')} className="input">
+                <option value="active">Active</option>
+                <option value="onboarding">Onboarding</option>
+                <option value="on_leave">On Leave</option>
+                <option value="terminated">Terminated</option>
+                <option value="suspended">Suspended</option>
+              </select>
+              {errors.employmentStatus && <p className="mt-1 text-sm text-red-600">{errors.employmentStatus.message}</p>}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="label">Hire Date <span className="text-red-500">*</span></label>
+              <input type="date" {...register('hireDate')} className="input" />
+              {errors.hireDate && <p className="mt-1 text-sm text-red-600">{errors.hireDate.message}</p>}
+            </div>
+
+            <div>
+              <label className="label">Termination Date</label>
+              <input type="date" {...register('terminationDate')} className="input" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <label className="label">Salary <span className="text-red-500">*</span></label>
+              <input type="number" step="0.01" {...register('salary')} className="input" placeholder="0.00" />
+              {errors.salary && <p className="mt-1 text-sm text-red-600">{errors.salary.message}</p>}
+            </div>
+
+            <div>
+              <label className="label">Currency <span className="text-red-500">*</span></label>
+              <input {...register('currency')} className="input" placeholder="USD" maxLength={3} />
+              {errors.currency && <p className="mt-1 text-sm text-red-600">{errors.currency.message}</p>}
+            </div>
+
+            <div>
+              <label className="label">Pay Frequency <span className="text-red-500">*</span></label>
+              <select {...register('payFrequency')} className="input">
+                <option value="weekly">Weekly</option>
+                <option value="biweekly">Bi-weekly</option>
+                <option value="semimonthly">Semi-monthly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+              {errors.payFrequency && <p className="mt-1 text-sm text-red-600">{errors.payFrequency.message}</p>}
+            </div>
+          </div>
+
+          <div className="border-t border-gray-200 pt-6">
+            <h3 className="text-lg font-medium text-gray-900 mb-4">Additional Information</h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div>
+                <label className="label">Date of Birth</label>
+                <input type="date" {...register('dateOfBirth')} className="input" />
+              </div>
+              <div>
+                <label className="label">Gender</label>
+                <input {...register('gender')} className="input" placeholder="Male / Female / Other" />
+              </div>
+              <div>
+                <label className="label">Nationality</label>
+                <input {...register('nationality')} className="input" placeholder="e.g., American" />
+              </div>
+              <div>
+                <label className="label">Marital Status</label>
+                <input {...register('maritalStatus')} className="input" placeholder="Single / Married / Divorced" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-4">
+          <Link href={`/employees/${params.id}`} className="btn-secondary">
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Cancel
+          </Link>
+          <button type="submit" disabled={submitting} className="btn-primary">
+            {submitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <CheckCircle className="w-4 h-4 mr-2" />
+                Update Employee
+              </>
+            )}
+          </button>
+        </div>
+
+        {errors.form && (
+          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+            <p className="text-red-600">{errors.form.message}</p>
+          </div>
+        )}
+      </form>
+    </DashboardLayout>
+  );
+}

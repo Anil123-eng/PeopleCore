@@ -1,0 +1,384 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: '20'
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  lint-and-typecheck:
+    name: Lint & TypeCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --workspaces=false
+
+      - name: Install shared package
+        run: |
+          cd shared && npm ci && npm run build
+
+      - name: Install backend
+        run: |
+          cd backend && npm ci
+
+      - name: Install frontend
+        run: |
+          cd frontend && npm ci
+
+      - name: TypeCheck shared
+        run: cd shared && npx tsc --noEmit
+
+      - name: TypeCheck backend
+        run: cd backend && npx tsc --noEmit
+
+      - name: TypeCheck frontend
+        run: cd frontend && npx tsc --noEmit
+
+      - name: Lint shared
+        run: cd shared && npm run lint
+
+      - name: Lint backend
+        run: cd backend && npm run lint
+
+      - name: Lint frontend
+        run: cd frontend && npm run lint
+
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: peoplecore_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          cd shared && npm ci && npm run build
+          cd ../backend && npm ci
+
+      - name: Run database migrations
+        run: cd backend && npm run db:migrate
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: peoplecore_test
+          DB_USER: test
+          DB_PASSWORD: test
+          NODE_ENV: test
+
+      - name: Run seed
+        run: cd backend && npm run db:seed
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: peoplecore_test
+          DB_USER: test
+          DB_PASSWORD: test
+          NODE_ENV: test
+
+      - name: Run backend tests
+        run: cd backend && npm run test:coverage
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_NAME: peoplecore_test
+          DB_USER: test
+          DB_PASSWORD: test
+          NODE_ENV: test
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          JWT_SECRET: test-secret
+          JWT_REFRESH_SECRET: test-refresh-secret
+
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          cd shared && npm ci && npm run build
+          cd ../frontend && npm ci
+
+      - name: Run frontend tests
+        run: cd frontend && npm run test -- --coverage
+
+      - name: Build frontend
+        run: cd frontend && npm run build
+
+  payroll-engine-tests:
+    name: Payroll Engine Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: payroll_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          cd services/payroll-engine
+          pip install -e .[dev]
+
+      - name: Run payroll engine tests
+        run: |
+          cd services/payroll-engine
+          pytest tests/ -v --cov=app --cov-report=xml
+        env:
+          DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/payroll_test
+          REDIS_URL: redis://localhost:6379/0
+          JWT_SECRET: test-secret
+          LOG_LEVEL: DEBUG
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: services/payroll-engine/coverage.xml
+
+  analytics-tests:
+    name: Analytics Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: analytics_test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          cd services/analytics
+          pip install -e .[dev]
+
+      - name: Run analytics tests
+        run: |
+          cd services/analytics
+          pytest tests/ -v --cov=app --cov-report=xml
+        env:
+          DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/analytics_test
+          REDIS_URL: redis://localhost:6379/0
+          JWT_SECRET: test-secret
+          LOG_LEVEL: DEBUG
+
+      - name: Upload coverage
+        uses: codecov/codecov-action@v4
+        with:
+          files: services/analytics/coverage.xml
+
+  docker-build:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    needs: [lint-and-typecheck, backend-tests, frontend-tests, payroll-engine-tests, analytics-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: false
+          tags: peoplecore/backend:latest
+          load: true
+
+      - name: Build frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: false
+          tags: peoplecore/frontend:latest
+          load: true
+
+      - name: Build payroll-engine
+        uses: docker/build-push-action@v5
+        with:
+          context: ./services/payroll-engine
+          file: ./services/payroll-engine/Dockerfile
+          push: false
+          tags: peoplecore/payroll-engine:latest
+          load: true
+
+      - name: Build analytics
+        uses: docker/build-push-action@v5
+        with:
+          context: ./services/analytics
+          file: ./services/analytics/Dockerfile
+          push: false
+          tags: peoplecore/analytics:latest
+          load: true
+
+      - name: Build worker
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile.worker
+          push: false
+          tags: peoplecore/worker:latest
+          load: true
+
+  docker-compose-test:
+    name: Docker Compose Integration Test
+    runs-on: ubuntu-latest
+    needs: docker-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env file
+        run: |
+          cat > docker/.env << EOF
+          POSTGRES_DB=peoplecore
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=postgres
+          REDIS_PASSWORD=redis
+          NODE_ENV=production
+          PORT=3001
+          HOST=0.0.0.0
+          DB_HOST=postgres
+          DB_PORT=5432
+          DB_NAME=peoplecore
+          DB_USER=postgres
+          DB_PASSWORD=postgres
+          REDIS_HOST=redis
+          REDIS_PORT=6379
+          JWT_SECRET=test-jwt-secret-for-ci
+          JWT_REFRESH_SECRET=test-refresh-secret-for-ci
+          CORS_ORIGIN=http://localhost:3000
+          PAYROLL_SERVICE_URL=http://payroll-engine:8001
+          ANALYTICS_SERVICE_URL=http://analytics:8002
+          FRONTEND_URL=http://localhost:3000
+          LOG_LEVEL=info
+          PAYROLL_DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/peoplecore
+          PAYROLL_REDIS_URL=redis://:redis@redis:6379/0
+          PAYROLL_JWT_SECRET=test-payroll-jwt-secret
+          PAYROLL_BACKEND_API_URL=http://backend:3001
+          PAYROLL_LOG_LEVEL=info
+          ANALYTICS_DATABASE_URL=postgresql+asyncpg://postgres:postgres@postgres:5432/peoplecore
+          ANALYTICS_REDIS_URL=redis://:redis@redis:6379/0
+          ANALYTICS_JWT_SECRET=test-analytics-jwt-secret
+          ANALYTICS_BACKEND_API_URL=http://backend:3001
+          ANALYTICS_LOG_LEVEL=info
+          WORKER_NODE_ENV=production
+          WORKER_DB_HOST=postgres
+          WORKER_DB_PORT=5432
+          WORKER_DB_NAME=peoplecore
+          WORKER_DB_USER=postgres
+          WORKER_DB_PASSWORD=postgres
+          WORKER_REDIS_HOST=redis
+          WORKER_REDIS_PORT=6379
+          WORKER_JWT_SECRET=test-worker-jwt-secret
+          WORKER_PAYROLL_SERVICE_URL=http://payroll-engine:8001
+          WORKER_ANALYTICS_SERVICE_URL=http://analytics:8002
+          WORKER_LOG_LEVEL=info
+          NEXT_PUBLIC_API_URL=http://localhost:3001
+          NEXT_PUBLIC_PAYROLL_URL=http://localhost:8001
+          NEXT_PUBLIC_ANALYTICS_URL=http://localhost:8002
+          EOF
+
+      - name: Start services
+        run: |
+          cd docker
+          docker-compose up -d
+
+      - name: Wait for services
+        run: |
+          sleep 30
+          docker-compose ps
+
+      - name: Test health endpoints
+        run: |
+          curl -f http://localhost:3001/health || exit 1
+          curl -f http://localhost:3000/ || exit 1
+          curl -f http://localhost:8001/health || exit 1
+          curl -f http://localhost:8002/health || exit 1
+
+      - name: Cleanup
+        if: always()
+        run: |
+          cd docker
+          docker-compose down -v

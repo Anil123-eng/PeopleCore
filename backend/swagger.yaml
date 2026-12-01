@@ -1,0 +1,723 @@
+openapi: 3.0.3
+info:
+  title: PeopleCore HRMS API
+  description: Employee Lifecycle, Attendance, Leave & Payroll Platform API
+  version: 1.0.0
+  contact:
+    name: PeopleCore Team
+    email: support@peoplecore.com
+servers:
+  - url: http://localhost:3001/api
+    description: Development server
+  - url: https://api.peoplecore.com/api
+    description: Production server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    ApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        data:
+          type: object
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+        requestId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    PaginatedResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+        meta:
+          type: object
+          properties:
+            total:
+              type: integer
+            page:
+              type: integer
+            limit:
+              type: integer
+            totalPages:
+              type: integer
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+        requestId:
+          type: string
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        phone:
+          type: string
+        avatarUrl:
+          type: string
+        role:
+          type: string
+          enum: [employee, manager, hr_officer, payroll_specialist, administrator]
+        isActive:
+          type: boolean
+        lastLoginAt:
+          type: string
+          format: date-time
+        emailVerifiedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+    Employee:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeNumber:
+          type: string
+        userId:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          format: email
+        department:
+          type: string
+        departmentId:
+          type: string
+          format: uuid
+        position:
+          type: string
+        positionId:
+          type: string
+          format: uuid
+        hireDate:
+          type: string
+          format: date
+        terminationDate:
+          type: string
+          format: date
+        employmentStatus:
+          type: string
+          enum: [active, onboarding, on_leave, terminated, suspended]
+        salary:
+          type: string
+        currency:
+          type: string
+        payFrequency:
+          type: string
+          enum: [weekly, biweekly, semimonthly, monthly]
+        managerId:
+          type: string
+          format: uuid
+    Department:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        description:
+          type: string
+        type:
+          type: string
+          enum: [engineering, sales, marketing, hr, finance, operations, executive]
+        isActive:
+          type: boolean
+        budget:
+          type: string
+        parentId:
+          type: string
+          format: uuid
+        headId:
+          type: string
+          format: uuid
+    Attendance:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [present, absent, late, early_departure, overtime, on_leave, holiday]
+        checkInTime:
+          type: string
+          format: date-time
+        checkOutTime:
+          type: string
+          format: date-time
+        overtimeMinutes:
+          type: integer
+        lateMinutes:
+          type: integer
+    LeaveRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        leaveType:
+          type: string
+          enum: [annual, sick, maternity, paternity, bereavement, unpaid, compensatory]
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        totalDays:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, cancelled]
+        requestedAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: string
+          format: date-time
+    PayrollRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        payrollPeriodId:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [draft, calculated, approved, processed, paid, cancelled]
+        grossPay:
+          type: string
+        totalDeductions:
+          type: string
+        netPay:
+          type: string
+        components:
+          type: array
+          items:
+            type: object
+            properties:
+              payComponentId:
+                type: string
+                format: uuid
+              code:
+                type: string
+              name:
+                type: string
+              type:
+                type: string
+              amount:
+                type: string
+              isTaxable:
+                type: boolean
+    Payslip:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        documentNumber:
+          type: string
+        employeeId:
+          type: string
+          format: uuid
+        grossPay:
+          type: string
+        totalDeductions:
+          type: string
+        netPay:
+          type: string
+        ytdGross:
+          type: string
+        ytdDeductions:
+          type: string
+        ytdNet:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+    PerformanceReview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        reviewerId:
+          type: string
+          format: uuid
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [draft, in_progress, submitted, acknowledged, completed]
+        overallRating:
+          type: string
+        goals:
+          type: array
+        competencies:
+          type: array
+  parameters:
+    page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    sortBy:
+      name: sortBy
+      in: query
+      schema:
+        type: string
+    sortOrder:
+      name: sortOrder
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  timestamp:
+                    type: string
+                  services:
+                    type: object
+
+  /ready:
+    get:
+      summary: Readiness check
+      responses:
+        '200':
+          description: Service is ready
+        '503':
+          description: Service not ready
+
+  /auth/login:
+    post:
+      summary: User login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                rememberMe:
+                  type: boolean
+      responses:
+        '200':
+          description: Login successful
+        '401':
+          description: Invalid credentials
+
+  /auth/refresh:
+    post:
+      summary: Refresh access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed
+        '401':
+          description: Invalid refresh token
+
+  /auth/logout:
+    post:
+      summary: User logout
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Logged out successfully
+
+  /auth/me:
+    get:
+      summary: Get current user profile
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          description: Unauthorized
+
+  /employees:
+    get:
+      summary: List employees
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sortBy'
+        - $ref: '#/components/parameters/sortOrder'
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: departmentId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of employees
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse'
+    post:
+      summary: Create employee
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, employeeNumber, departmentId, positionId, hireDate, salary]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                employeeNumber:
+                  type: string
+                departmentId:
+                  type: string
+                  format: uuid
+                positionId:
+                  type: string
+                  format: uuid
+                managerId:
+                  type: string
+                  format: uuid
+                hireDate:
+                  type: string
+                  format: date
+                salary:
+                  type: string
+                currency:
+                  type: string
+                payFrequency:
+                  type: string
+      responses:
+        '201':
+          description: Employee created
+
+  /employees/{id}:
+    get:
+      summary: Get employee by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Employee details
+        '404':
+          description: Employee not found
+    patch:
+      summary: Update employee
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                departmentId:
+                  type: string
+                  format: uuid
+                positionId:
+                  type: string
+                  format: uuid
+                managerId:
+                  type: string
+                  format: uuid
+                salary:
+                  type: string
+                employmentStatus:
+                  type: string
+      responses:
+        '200':
+          description: Employee updated
+    delete:
+      summary: Terminate employee
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Employee terminated
+
+  /departments:
+    get:
+      summary: List departments
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of departments
+
+  /attendance:
+    get:
+      summary: List attendance records
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/limit'
+        - name: employeeId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Attendance records
+
+  /leave/requests:
+    get:
+      summary: List leave requests
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Leave requests
+    post:
+      summary: Create leave request
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [leaveType, startDate, endDate, reason]
+              properties:
+                leaveType:
+                  type: string
+                startDate:
+                  type: string
+                  format: date
+                endDate:
+                  type: string
+                  format: date
+                reason:
+                  type: string
+      responses:
+        '201':
+          description: Leave request created
+
+  /leave/requests/{id}/approve:
+    patch:
+      summary: Approve leave request
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Leave request approved
+
+  /payroll/periods:
+    get:
+      summary: List payroll periods
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Payroll periods
+
+  /payroll/runs:
+    get:
+      summary: List payroll runs
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Payroll runs
+    post:
+      summary: Calculate payroll run
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payrollPeriodId, employeeId]
+              properties:
+                payrollPeriodId:
+                  type: string
+                  format: uuid
+                employeeId:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: Payroll run calculated
+
+  /performance:
+    get:
+      summary: List performance reviews
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Performance reviews

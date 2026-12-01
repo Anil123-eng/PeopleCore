@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "peoplecore-payroll-engine"
+version = "1.0.0"
+description = "Python FastAPI Payroll Engine Service"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.103.1",
+    "uvicorn>=0.23.2",
+    "pydantic>=2.4.2",
+    "pydantic-settings>=2.0.3",
+    "sqlalchemy>=2.0.21",
+    "asyncpg>=0.28.0",
+    "redis>=4.6.0",
+    "python-jose>=3.3.0",
+    "passlib>=1.7.4",
+    "bcrypt>=4.0.1",
+    "python-multipart>=0.0.6",
+    "httpx>=0.25.0",
+    "python-dateutil>=2.8.2",
+    "pytz>=2023.3",
+    "celery>=5.3.1",
+    "flower>=2.0.1",
+    "prometheus-client>=0.17.1",
+    "structlog>=23.1.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.2",
+    "pytest-asyncio>=0.21.1",
+    "pytest-cov>=4.1.0",
+    "httpx>=0.25.0",
+    "ruff>=0.0.290",
+    "mypy>=1.5.1",
+    "types-bcrypt>=4.0.0",
+]
+
+[project.scripts]
+payroll-engine = "app.main:app"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true

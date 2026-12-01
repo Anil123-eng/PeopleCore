@@ -1,0 +1,149 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import compression from 'compression';
+import rateLimit from 'express-rate-limit';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yamljs';
+import path from 'path';
+
+import { env } from './config/env';
+import { logger, createRequestLogger } from './utils/logger';
+import { testConnection, closePool } from './db';
+import { errorHandler } from './middleware/errorHandler';
+import { requestIdMiddleware } from './middleware/requestId';
+import { authMiddleware } from './middleware/auth';
+import { rbacMiddleware } from './middleware/rbac';
+import { auditMiddleware } from './middleware/audit';
+
+import authRoutes from './modules/auth/routes';
+import employeeRoutes from './modules/employees/routes';
+import departmentRoutes from './modules/departments/routes';
+import attendanceRoutes from './modules/attendance/routes';
+import leaveRoutes from './modules/leave/routes';
+import payrollRoutes from './modules/payroll/routes';
+import performanceRoutes from './modules/performance/routes';
+import documentRoutes from './modules/documents/routes';
+import auditRoutes from './modules/audit/routes';
+
+const app = express();
+
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
+
+app.use(cors({
+  origin: env.CORS_ORIGIN,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID']
+}));
+
+app.use(compression());
+
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+app.use(requestIdMiddleware);
+
+app.use(morgan('combined', {
+  stream: {
+    write: (message) => logger.http(message.trim())
+  }
+}));
+
+const limiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  max: env.RATE_LIMIT_MAX_REQUESTS,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests, please try again later'
+    }
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+app.use('/api', limiter);
+
+app.get('/health', async (req, res) => {
+  const dbConnected = await testConnection();
+  res.json({
+    status: dbConnected ? 'healthy' : 'unhealthy',
+    timestamp: new Date().toISOString(),
+    services: {
+      database: dbConnected ? 'up' : 'down'
+    }
+  });
+});
+
+app.get('/ready', async (req, res) => {
+  const dbConnected = await testConnection();
+  if (dbConnected) {
+    res.json({ status: 'ready', timestamp: new Date().toISOString() });
+  } else {
+    res.status(503).json({ status: 'not ready', timestamp: new Date().toISOString() });
+  }
+});
+
+try {
+  const swaggerDocument = YAML.load(path.join(__dirname, '../swagger.yaml'));
+  app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+} catch {
+  logger.warn('Swagger documentation not found');
+}
+
+app.use('/api/auth', authRoutes);
+
+app.use('/api', authMiddleware);
+app.use('/api', auditMiddleware);
+
+app.use('/api/employees', employeeRoutes);
+app.use('/api/departments', departmentRoutes);
+app.use('/api/attendance', attendanceRoutes);
+app.use('/api/leave', leaveRoutes);
+app.use('/api/payroll', payrollRoutes);
+app.use('/api/performance', performanceRoutes);
+app.use('/api/documents', documentRoutes);
+app.use('/api/audit', auditRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    error: {
+      code: 'NOT_FOUND',
+      message: `Route ${req.method} ${req.path} not found`
+    },
+    requestId: req.headers['x-request-id'] as string || 'unknown'
+  });
+});
+
+app.use(errorHandler);
+
+const server = app.listen(env.PORT, env.HOST, () => {
+  logger.info(`Server started on ${env.HOST}:${env.PORT} in ${env.NODE_ENV} mode`);
+});
+
+const gracefulShutdown = async (signal: string) => {
+  logger.info(`${signal} received, starting graceful shutdown...`);
+  server.close(async () => {
+    logger.info('HTTP server closed');
+    await closePool();
+    logger.info('Database pool closed');
+    process.exit(0);
+  });
+  
+  setTimeout(() => {
+    logger.error('Forced shutdown after timeout');
+    process.exit(1);
+  }, 30000);
+};
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+export { app };

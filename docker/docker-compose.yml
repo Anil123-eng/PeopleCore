@@ -1,0 +1,177 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: peoplecore-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-scripts:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - peoplecore-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: peoplecore-redis
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - peoplecore-network
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: peoplecore-backend
+    environment:
+      NODE_ENV: ${NODE_ENV}
+      PORT: ${PORT}
+      HOST: ${HOST}
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT}
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      PAYROLL_SERVICE_URL: ${PAYROLL_SERVICE_URL}
+      ANALYTICS_SERVICE_URL: ${ANALYTICS_SERVICE_URL}
+      FRONTEND_URL: ${FRONTEND_URL}
+      LOG_LEVEL: ${LOG_LEVEL}
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+      - /app/node_modules
+    networks:
+      - peoplecore-network
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: peoplecore-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_PAYROLL_URL: ${NEXT_PUBLIC_PAYROLL_URL}
+      NEXT_PUBLIC_ANALYTICS_URL: ${NEXT_PUBLIC_ANALYTICS_URL}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+      - /app/.next
+    networks:
+      - peoplecore-network
+
+  payroll-engine:
+    build:
+      context: ../services/payroll-engine
+      dockerfile: Dockerfile
+    container_name: peoplecore-payroll-engine
+    environment:
+      DATABASE_URL: ${PAYROLL_DATABASE_URL}
+      REDIS_URL: ${PAYROLL_REDIS_URL}
+      JWT_SECRET: ${PAYROLL_JWT_SECRET}
+      BACKEND_API_URL: ${PAYROLL_BACKEND_API_URL}
+      LOG_LEVEL: ${PAYROLL_LOG_LEVEL}
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../services/payroll-engine:/app
+    networks:
+      - peoplecore-network
+
+  analytics:
+    build:
+      context: ../services/analytics
+      dockerfile: Dockerfile
+    container_name: peoplecore-analytics
+    environment:
+      DATABASE_URL: ${ANALYTICS_DATABASE_URL}
+      REDIS_URL: ${ANALYTICS_REDIS_URL}
+      JWT_SECRET: ${ANALYTICS_JWT_SECRET}
+      BACKEND_API_URL: ${ANALYTICS_BACKEND_API_URL}
+      LOG_LEVEL: ${ANALYTICS_LOG_LEVEL}
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../services/analytics:/app
+    networks:
+      - peoplecore-network
+
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.worker
+    container_name: peoplecore-worker
+    environment:
+      NODE_ENV: ${WORKER_NODE_ENV}
+      DB_HOST: ${WORKER_DB_HOST}
+      DB_PORT: ${WORKER_DB_PORT}
+      DB_NAME: ${WORKER_DB_NAME}
+      DB_USER: ${WORKER_DB_USER}
+      DB_PASSWORD: ${WORKER_DB_PASSWORD}
+      REDIS_HOST: ${WORKER_REDIS_HOST}
+      REDIS_PORT: ${WORKER_REDIS_PORT}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET: ${WORKER_JWT_SECRET}
+      PAYROLL_SERVICE_URL: ${WORKER_PAYROLL_SERVICE_URL}
+      ANALYTICS_SERVICE_URL: ${WORKER_ANALYTICS_SERVICE_URL}
+      LOG_LEVEL: ${WORKER_LOG_LEVEL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ../backend:/app
+      - /app/node_modules
+    networks:
+      - peoplecore-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  peoplecore-network:
+    driver: bridge
