@@ -79,7 +79,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               className="lg:hidden p-2 text-gray-500 hover:text-gray-700"
               onClick={() => setSidebarOpen(false)}
             >
-              <X className="w-6 h-6" />
+              <X className="w-6 h-6" aria-label="Close menu" />
             </button>
           </div>
           
@@ -149,6 +149,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             <button
               className="lg:hidden p-2 text-gray-500 hover:text-gray-700"
               onClick={() => setSidebarOpen(true)}
+              aria-label="Open sidebar"
             >
               <Menu className="w-6 h-6" />
             </button>

@@ -64,7 +64,7 @@ export function metricsMiddleware(req: Request, res: Response, next: NextFunctio
     const endTime = process.hrtime.bigint();
     const duration = Number(endTime - startTime) / 1e9;
     
-    const route = req.route?.path || req.path;
+    const route = req.route?.path ? `${req.baseUrl || ''}${req.route.path}` : 'unmatched';
     const statusCode = res.statusCode.toString();
     
     httpRequestsTotal.inc({ method: req.method, path: route, status_code: statusCode });

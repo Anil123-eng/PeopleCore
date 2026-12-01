@@ -16,6 +16,7 @@ import { requestIdMiddleware } from './middleware/requestId';
 import { authMiddleware } from './middleware/auth';
 import { rbacMiddleware } from './middleware/rbac';
 import { auditMiddleware } from './middleware/audit';
+import { metricsMiddleware, getMetrics } from './middleware/metrics';
 
 import authRoutes from './modules/auth/routes';
 import employeeRoutes from './modules/employees/routes';
@@ -47,6 +48,7 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 app.use(requestIdMiddleware);
+app.use(metricsMiddleware);
 
 app.use(morgan('combined', {
   stream: {
@@ -89,6 +91,8 @@ app.get('/ready', async (req, res) => {
     res.status(503).json({ status: 'not ready', timestamp: new Date().toISOString() });
   }
 });
+
+app.get('/metrics', getMetrics);
 
 try {
   const swaggerDocument = YAML.load(path.join(__dirname, '../swagger.yaml'));
