@@ -57,8 +57,8 @@ export default function AnalyticsPage() {
       const todayStr = today.toISOString().split('T')[0];
 
       const [employeesRes, attendanceRes, leaveRes, payrollRes] = await Promise.all([
-        api.get('/employees?limit=200'),
-        api.get('/attendance?limit=200&startDate=' + monthStart + '&endDate=' + todayStr),
+        api.get('/employees?limit=100'),
+        api.get('/attendance?limit=100&startDate=' + monthStart + '&endDate=' + todayStr),
         api.get('/leave/requests?limit=1&status=pending'),
         api.get('/payroll/runs?limit=1&status=calculated'),
       ]);

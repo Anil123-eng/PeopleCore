@@ -48,7 +48,11 @@ export default function AuditPage() {
       setLogs(res.data.data);
       setPagination(p => ({ ...p, total: res.data.meta?.total || 0, totalPages: res.data.meta?.totalPages || 0 }));
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Failed to load audit logs');
+      if (err.response?.status === 403) {
+        setError('You do not have permission to view audit logs. Please contact an administrator.');
+      } else {
+        setError(err.response?.data?.error?.message || 'Failed to load audit logs');
+      }
     } finally { setLoading(false); }
   };
 

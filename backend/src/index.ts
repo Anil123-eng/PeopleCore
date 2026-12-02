@@ -61,9 +61,23 @@ app.use(morgan('combined', {
   }
 }));
 
+const rateLimitHandler = (req: any, res: any) => {
+  const resetTime = req.rateLimit?.resetTime?.getTime?.() ?? Date.now() + env.RATE_LIMIT_WINDOW_MS;
+  const retryAfter = Math.max(1, Math.ceil((resetTime - Date.now()) / 1000));
+  res.set('Retry-After', String(retryAfter));
+  res.status(429).json({
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many requests, please try again later'
+    },
+    retryAfter
+  });
+};
+
 const authLimiter = rateLimit({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
-  max: env.RATE_LIMIT_AUTH_MAX || 10,
+  max: env.RATE_LIMIT_AUTH_MAX || 50,
   message: {
     success: false,
     error: {
@@ -71,13 +85,14 @@ const authLimiter = rateLimit({
       message: 'Too many authentication attempts, please try again later'
     }
   },
+  handler: rateLimitHandler,
   standardHeaders: true,
   legacyHeaders: false
 });
 
 const generalLimiter = rateLimit({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
-  max: env.RATE_LIMIT_MAX_REQUESTS || 100,
+  max: env.RATE_LIMIT_MAX_REQUESTS || 1500,
   message: {
     success: false,
     error: {
@@ -85,6 +100,7 @@ const generalLimiter = rateLimit({
       message: 'Too many requests, please try again later'
     }
   },
+  handler: rateLimitHandler,
   standardHeaders: true,
   legacyHeaders: false
 });

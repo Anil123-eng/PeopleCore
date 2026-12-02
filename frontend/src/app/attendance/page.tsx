@@ -63,8 +63,8 @@ export default function AttendancePage() {
 
       const [recordsRes, employeesRes, shiftsRes] = await Promise.all([
         api.get('/attendance', { params }),
-        api.get('/employees?limit=200&employmentStatus=active'),
-        api.get('/shifts?limit=200&isActive=true')
+        api.get('/employees?limit=100&employmentStatus=active'),
+        api.get('/shifts?limit=100&isActive=true')
       ]);
       
       setRecords(recordsRes.data.data);

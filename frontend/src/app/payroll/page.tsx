@@ -49,7 +49,11 @@ export default function PayrollPage() {
         setPagination(p => ({ ...p, total: res.data.meta?.total || 0, totalPages: res.data.meta?.totalPages || 0 }));
       }
     } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Failed to load payroll data');
+      if (err.response?.status === 403) {
+        setError('You do not have permission to view payroll. Please contact an administrator.');
+      } else {
+        setError(err.response?.data?.error?.message || 'Failed to load payroll data');
+      }
     } finally { setLoading(false); }
   };
 

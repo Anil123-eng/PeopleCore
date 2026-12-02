@@ -25,8 +25,8 @@ const envSchema = z.object({
   BCRYPT_ROUNDS: z.coerce.number().default(12),
   
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),
-  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(100),
-  RATE_LIMIT_AUTH_MAX: z.coerce.number().default(10),
+  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(1500),
+  RATE_LIMIT_AUTH_MAX: z.coerce.number().default(50),
   
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   

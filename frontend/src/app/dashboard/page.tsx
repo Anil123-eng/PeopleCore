@@ -29,18 +29,23 @@ export default function DashboardPage() {
   const fetchStats = async () => {
     try {
       setLoading(true);
-      const [employeesRes, attendanceRes, leaveRes, payrollRes] = await Promise.all([
+      const today = new Date().toISOString().split('T')[0];
+      const monthStart = new Date(new Date().setDate(1)).toISOString().split('T')[0];
+      const results = await Promise.allSettled([
         api.get('/employees?limit=1'),
-        api.get('/attendance?limit=1&startDate=' + new Date(new Date().setDate(1)).toISOString().split('T')[0] + '&endDate=' + new Date().toISOString().split('T')[0]),
+        api.get('/attendance?limit=1&startDate=' + monthStart + '&endDate=' + today),
         api.get('/leave/requests?limit=1&status=pending'),
         api.get('/payroll/runs?limit=1&status=calculated')
       ]);
+      const total = (r: PromiseSettledResult<any>) =>
+        r.status === 'fulfilled' ? (r.value.data.meta?.total || 0) : 0;
       setStats({
-        totalEmployees: employeesRes.data.meta?.total || 0,
-        todayAttendance: attendanceRes.data.data?.length || 0,
-        pendingLeaves: leaveRes.data.meta?.total || 0,
-        pendingPayroll: payrollRes.data.meta?.total || 0
+        totalEmployees: total(results[0]),
+        todayAttendance: total(results[1]),
+        pendingLeaves: total(results[2]),
+        pendingPayroll: total(results[3])
       });
+      setError(null);
     } catch (err: any) {
       setError(err.response?.data?.error?.message || 'Failed to load dashboard');
     } finally {

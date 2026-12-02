@@ -43,7 +43,7 @@ export default function DocumentsPage() {
 
       const [docsRes, employeesRes] = await Promise.all([
         api.get('/documents', { params }),
-        api.get('/employees?limit=200&employmentStatus=active')
+        api.get('/employees?limit=100&employmentStatus=active')
       ]);
       
       setDocuments(docsRes.data.data);

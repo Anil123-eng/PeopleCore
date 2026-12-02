@@ -47,7 +47,7 @@ export default function LeavePage() {
 
       const [requestsRes, employeesRes] = await Promise.all([
         api.get('/leave/requests', { params }),
-        api.get('/employees?limit=200&employmentStatus=active')
+        api.get('/employees?limit=100&employmentStatus=active')
       ]);
       
       setRequests(requestsRes.data.data);

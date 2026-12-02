@@ -40,8 +40,8 @@ export default function PerformancePage() {
       if (employeeFilter) params.employeeId = employeeFilter;
 
       const [reviewsRes, employeesRes] = await Promise.all([
-        api.get('/performance/reviews', { params }),
-        api.get('/employees?limit=200&employmentStatus=active')
+        api.get('/performance', { params }),
+        api.get('/employees?limit=100&employmentStatus=active')
       ]);
       
       setReviews(reviewsRes.data.data);

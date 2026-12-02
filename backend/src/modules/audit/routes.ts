@@ -2,21 +2,19 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncHandler, ValidationError } from '../../middleware/errorHandler';
 import { authMiddleware } from '../../middleware/auth';
-import { requirePermission, requireRole } from '../../middleware/rbac';
+import { requirePermission } from '../../middleware/rbac';
 import { db } from '../../db';
 import { auditLogs, users } from '../../db/schema';
 import { eq, and, ilike, or, desc, asc, count, gte, lte, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { paginationParamsSchema } from '@peoplecore/shared';
 import { logger } from '../../utils/logger';
-import { UserRole } from '@peoplecore/shared';
 
 const router = Router();
 const auditUser = alias(users, 'u');
 
 router.use(authMiddleware);
 router.use(requirePermission('audit:read'));
-router.use(requireRole(UserRole.HR_OFFICER, UserRole.ADMINISTRATOR));
 
 router.get('/', asyncHandler(async (req, res) => {
   const requestId = req.headers['x-request-id'] as string;
@@ -33,7 +31,7 @@ router.get('/', asyncHandler(async (req, res) => {
     action: auditLogs.action,
     performedBy: auditLogs.performedBy,
     performedByName: sql<string>`u.first_name || ' ' || u.last_name`.as('performed_by_name'),
-    performedByEmail: auditUser.email,
+    performedByEmail: sql<string>`u.email`.as('performed_by_email'),
     performedAt: auditLogs.performedAt,
     oldValues: auditLogs.oldValues,
     newValues: auditLogs.newValues,
@@ -63,11 +61,11 @@ router.get('/', asyncHandler(async (req, res) => {
   }
 
   if (startDate) {
-    conditions.push(gte(auditLogs.performedAt, startDate as string));
+    conditions.push(gte(auditLogs.performedAt, new Date(startDate as string)));
   }
 
   if (endDate) {
-    conditions.push(lte(auditLogs.performedAt, endDate as string));
+    conditions.push(lte(auditLogs.performedAt, new Date(endDate as string)));
   }
 
   if (conditions.length > 0) {
@@ -113,7 +111,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
     action: auditLogs.action,
     performedBy: auditLogs.performedBy,
     performedByName: sql<string>`u.first_name || ' ' || u.last_name`.as('performed_by_name'),
-    performedByEmail: users.email,
+    performedByEmail: sql<string>`u.email`.as('performed_by_email'),
     performedAt: auditLogs.performedAt,
     oldValues: auditLogs.oldValues,
     newValues: auditLogs.newValues,

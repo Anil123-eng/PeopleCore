@@ -26,8 +26,23 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
-    
+    const originalRequest = error.config as InternalAxiosRequestConfig & {
+      _retry?: boolean;
+      _rateRetry?: number;
+    };
+
+    if (error.response?.status === 429) {
+      originalRequest._rateRetry = (originalRequest._rateRetry || 0) + 1;
+      if (originalRequest._rateRetry <= 2) {
+        const header = error.response.headers?.['retry-after'];
+        const retryAfterSec = parseInt(String(header ?? '1'), 10) || 1;
+        const base = Math.min(Math.max(retryAfterSec, 1) * 1000, 8000);
+        const delay = base * Math.pow(2, originalRequest._rateRetry - 1);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        return api(originalRequest);
+      }
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
       
