@@ -45,7 +45,7 @@ export default function RegisterPage() {
         email: data.email,
         password: data.password,
       });
-      toast.success('Registration successful! Please sign in.');
+      toast.success('Account created successfully. Please sign in.');
       router.push('/login');
     } catch (err: any) {
       const message = err.response?.data?.error?.message || 'Registration failed';

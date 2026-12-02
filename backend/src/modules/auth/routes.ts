@@ -11,9 +11,58 @@ import { hashPassword, verifyPassword, generateRandomString, generateSecureToken
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../../utils/jwt';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
-import { loginSchema, refreshTokenSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema } from '@peoplecore/shared';
+import { loginSchema, refreshTokenSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, UserRole } from '@peoplecore/shared';
 
 const router = Router();
+
+const registerSchema = z.object({
+  firstName: z.string().min(1, 'First name is required').max(100),
+  lastName: z.string().min(1, 'Last name is required').max(100),
+  email: z.string().email('Invalid email address'),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+});
+
+router.post('/register', asyncHandler(async (req, res) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const log = logger.child({ requestId });
+
+  const result = registerSchema.safeParse(req.body);
+  if (!result.success) {
+    throw new ValidationError('Invalid registration data', result.error.flatten().fieldErrors);
+  }
+
+  const { firstName, lastName, email, password } = result.data;
+
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  if (existing) {
+    throw new ConflictError('An account with this email already exists');
+  }
+
+  const passwordHash = await hashPassword(password);
+
+  const [user] = await db.insert(users).values({
+    email,
+    passwordHash,
+    firstName,
+    lastName,
+    role: UserRole.EMPLOYEE,
+    isActive: true
+  }).returning({
+    id: users.id,
+    email: users.email,
+    firstName: users.firstName,
+    lastName: users.lastName,
+    role: users.role
+  });
+
+  log.info('User registered', { userId: user.id });
+
+  res.status(201).json({
+    success: true,
+    data: user,
+    requestId
+  });
+}));
 
 router.post('/login', asyncHandler(async (req, res) => {
   const requestId = req.headers['x-request-id'] as string;

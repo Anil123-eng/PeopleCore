@@ -147,10 +147,20 @@ export default function LoginPage() {
                   'Sign in'
                 )}
               </button>
+
+              <p className="text-center text-sm text-gray-600">
+                New User?{' '}
+                <Link
+                  href="/register"
+                  className="font-medium text-primary-600 transition-colors hover:text-primary-700 hover:underline"
+                >
+                  Register
+                </Link>
+              </p>
             </div>
           </div>
         </form>
-        
+
         <p className="text-center text-sm text-gray-600">
           Demo credentials: admin@peoplecore.com / Password123!
         </p>
