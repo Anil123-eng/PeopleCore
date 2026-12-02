@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, ChevronDown, ChevronUp, Calendar, DollarSign, FileText, Download, AlertCircle } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
+import { SummarySection } from '@/components/dashboard/SummarySection';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { PayrollPeriod, PayrollRun, PayrollStatus, PayFrequency, Employee } from '@/types';
 
@@ -60,9 +62,46 @@ export default function PayrollPage() {
     { value: 'approved', label: 'Approved' }, { value: 'processed', label: 'Processed' }, { value: 'paid', label: 'Paid' }, { value: 'cancelled', label: 'Cancelled' }
   ];
 
+  const columns = activeTab === 'periods'
+    ? [
+      { key: 'code', label: 'Code', sortable: true },
+      { key: 'name', label: 'Name', sortable: true },
+      { key: 'dates', label: 'Period', sortable: true },
+      { key: 'payDate', label: 'Pay Date', sortable: true },
+      { key: 'frequency', label: 'Frequency', sortable: true },
+      { key: 'status', label: 'Status', sortable: true },
+      { key: 'actions', label: 'Actions', sortable: false }
+    ]
+    : [
+      { key: 'period', label: 'Period', sortable: false },
+      { key: 'employee', label: 'Employee', sortable: false },
+      { key: 'gross', label: 'Gross Pay', sortable: true },
+      { key: 'deductions', label: 'Deductions', sortable: true },
+      { key: 'net', label: 'Net Pay', sortable: true },
+      { key: 'status', label: 'Status', sortable: true },
+      { key: 'actions', label: 'Actions', sortable: false }
+    ];
+
   const getStatusColor = (status: PayrollStatus) => {
     switch (status) { case 'draft': return 'bg-gray-100 text-gray-800'; case 'calculated': return 'bg-blue-100 text-blue-800'; case 'approved': return 'bg-purple-100 text-purple-800'; case 'processed': return 'bg-indigo-100 text-indigo-800'; case 'paid': return 'bg-green-100 text-green-800'; case 'cancelled': return 'bg-red-100 text-red-800'; default: return 'bg-gray-100 text-gray-800'; }
   };
+
+  const statusChartColors: Record<string, string> = {
+    draft: '#6b7280',
+    calculated: '#2563eb',
+    approved: '#9333ea',
+    processed: '#4f46e5',
+    paid: '#16a34a',
+    cancelled: '#dc2626',
+  };
+
+  const currentRows = activeTab === 'periods' ? periods : runs;
+  const statusCounts = currentRows.reduce<Record<string, number>>((acc, row) => {
+    acc[row.status] = (acc[row.status] || 0) + 1;
+    return acc;
+  }, {});
+  const totalNet = runs.reduce((sum, r) => sum + (r.netPay || 0), 0);
+  const totalGross = runs.reduce((sum, r) => sum + (r.grossPay || 0), 0);
 
   if (loading && (activeTab === 'periods' ? periods.length : runs.length) === 0) return <DashboardLayout><div className="flex items-center justify-center h-64"><LoadingSpinner size="lg" /></div></DashboardLayout>;
 
@@ -75,16 +114,42 @@ export default function PayrollPage() {
           {activeTab === 'runs' && <Link href="/payroll/runs/new" className="btn-primary"><Plus className="w-4 h-4 mr-2" /> Run Payroll</Link>}
         </div>
 
+        <SummarySection
+          title="Payroll Summary"
+          subtitle={activeTab === 'periods' ? 'Overview of payroll periods' : 'Overview of payroll runs'}
+          metrics={
+            activeTab === 'periods'
+              ? [
+                  { label: 'Total Periods', value: pagination.total },
+                  { label: 'On This Page', value: periods.length },
+                  { label: 'Calculated', value: statusCounts['calculated'] || 0 },
+                  { label: 'Paid', value: statusCounts['paid'] || 0 },
+                ]
+              : [
+                  { label: 'Total Runs', value: pagination.total },
+                  { label: 'On This Page', value: runs.length },
+                  { label: 'Gross Pay', value: `$${totalGross.toLocaleString()}` },
+                  { label: 'Net Pay', value: `$${totalNet.toLocaleString()}` },
+                ]
+          }
+          chartLabel="Status breakdown (current page)"
+          chart={Object.entries(statusCounts).map(([label, value]) => ({
+            label,
+            value,
+            color: statusChartColors[label] ?? '#6b7280',
+          }))}
+        />
+
         <div className="border-b border-gray-200">
-          <nav className="flex gap-4" aria-label="Payroll tabs">
-            <button onClick={() => { setActiveTab('periods'); setPagination(p => ({ ...p, page: 1 })); }} className={`py-3 px-4 border-b-2 font-medium text-sm ${activeTab === 'periods' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Periods</button>
-            <button onClick={() => { setActiveTab('runs'); setPagination(p => ({ ...p, page: 1 })); }} className={`py-3 px-4 border-b-2 font-medium text-sm ${activeTab === 'runs' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Runs</button>
+          <nav className="flex gap-4" aria-label="Payroll views">
+            <button type="button" aria-pressed={activeTab === 'periods'} onClick={() => { setActiveTab('periods'); setPagination(p => ({ ...p, page: 1 })); }} className={`py-3 px-4 border-b-2 font-medium text-sm ${activeTab === 'periods' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Periods</button>
+            <button type="button" aria-pressed={activeTab === 'runs'} onClick={() => { setActiveTab('runs'); setPagination(p => ({ ...p, page: 1 })); }} className={`py-3 px-4 border-b-2 font-medium text-sm ${activeTab === 'runs' ? 'border-primary-600 text-primary-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}>Runs</button>
           </nav>
         </div>
 
         <form className="card p-4">
           <div className="flex flex-col sm:flex-row gap-4">
-            <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value as PayrollStatus | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input w-full sm:w-48">
+            <select id="payroll-status-filter" aria-label="Filter payroll by status" value={statusFilter} onChange={e => { setStatusFilter(e.target.value as PayrollStatus | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input w-full sm:w-48">
               {statusOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
             <button type="button" onClick={fetchData} className="btn-primary">Filter</button>
@@ -93,17 +158,15 @@ export default function PayrollPage() {
 
         <div className="card">
           <div className="overflow-x-auto"><table className="w-full">
+            <caption className="sr-only">{activeTab === 'periods' ? 'Payroll periods' : 'Payroll runs'}</caption>
             <thead className="bg-gray-50"><tr>
-              {activeTab === 'periods' 
-                ? [{key:'code',label:'Code',sortable:true},{key:'name',label:'Name',sortable:true},{key:'dates',label:'Period',sortable:true},{key:'payDate',label:'Pay Date',sortable:true},{key:'frequency',label:'Frequency',sortable:true},{key:'status',label:'Status',sortable:true},{key:'actions',label:'Actions',sortable:false}]
-                : [{key:'period',label:'Period',sortable:false},{key:'employee',label:'Employee',sortable:false},{key:'gross',label:'Gross Pay',sortable:true},{key:'deductions',label:'Deductions',sortable:true},{key:'net',label:'Net Pay',sortable:true},{key:'status',label:'Status',sortable:true},{key:'actions',label:'Actions',sortable:false}]
-              }.map(col => (
-                <th key={col.key} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onClick={()=>col.sortable&&handleSort(col.key)} style={{userSelect:'none'}}>
-                  <div className="flex items-center gap-1">{col.label}{col.sortable&&sortBy===col.key&&(sortOrder==='asc'?<ChevronUp className="w-4 h-4"/>:<ChevronDown className="w-4 h-4"/>)}</div>
-                </th>
+              {columns.map(col => (
+                <SortableHeader key={col.key} columnKey={col.key} label={col.label} sortable={col.sortable} sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />
               ))}</tr></thead>
             <tbody className="divide-y divide-gray-200">
-              {activeTab === 'periods' ? periods.map(p => (<tr key={p.id} className="hover:bg-gray-50">
+              {activeTab === 'periods' ? (periods.length === 0
+                ? <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">No payroll periods found.</td></tr>
+                : periods.map(p => (<tr key={p.id} className="hover:bg-gray-50">
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{p.code}</td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{p.name}</td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{new Date(p.startDate).toLocaleDateString()} - {new Date(p.endDate).toLocaleDateString()}</td>
@@ -111,7 +174,9 @@ export default function PayrollPage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{p.frequency}</td>
                 <td className="px-6 py-4 whitespace-nowrap"><span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(p.status)}`}>{p.status}</span></td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium"><Link href={`/payroll/periods/${p.id}`} className="text-primary-600 hover:text-primary-900 mr-3">View</Link><Link href={`/payroll/periods/${p.id}/edit`} className="text-gray-600 hover:text-gray-900 mr-3">Edit</Link><Link href={`/payroll/periods/${p.id}/run`} className="text-primary-600 hover:text-primary-900">Run</Link></td>
-              </tr>)) : runs.map(r => (<tr key={r.id} className="hover:bg-gray-50">
+              </tr>))) : (runs.length === 0
+                ? <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">No payroll runs found.</td></tr>
+                : runs.map(r => (<tr key={r.id} className="hover:bg-gray-50">
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{r.payrollPeriod?.code || r.payrollPeriodId}</td>
                 <td className="px-6 py-4 whitespace-nowrap"><div className="flex items-center gap-2"><span className="text-sm font-medium text-gray-900">{r.employee?.user?.firstName} {r.employee?.user?.lastName}</span></div></td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${r.grossPay.toLocaleString()}</td>
@@ -119,11 +184,11 @@ export default function PayrollPage() {
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${r.netPay.toLocaleString()}</td>
                 <td className="px-6 py-4 whitespace-nowrap"><span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(r.status)}`}>{r.status}</span></td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium"><Link href={`/payroll/runs/${r.id}`} className="text-primary-600 hover:text-primary-900 mr-3">View</Link>{r.status !== 'paid' && <Link href={`/payroll/runs/${r.id}/edit`} className="text-gray-600 hover:text-gray-900 mr-3">Edit</Link>}{r.status === 'approved' && <Link href={`/payroll/runs/${r.id}/pay`} className="text-green-600 hover:text-green-900 mr-3">Pay</Link>}{r.payslip && <Link href={`/payroll/runs/${r.id}/payslip`} className="text-primary-600 hover:text-primary-900">Payslip</Link>}</td>
-              </tr>))}
+              </tr>)))}
             </tbody></table></div>
           {pagination.totalPages>1&&<div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between"><div className="text-sm text-gray-600">Showing {(pagination.page-1)*pagination.limit+1} to {Math.min(pagination.page*pagination.limit,pagination.total)} of {pagination.total}</div><div className="flex gap-2"><button onClick={()=>setPagination(p=>({...p,page:p.page-1}))} disabled={pagination.page===1} className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50">Previous</button><button onClick={()=>setPagination(p=>({...p,page:p.page+1}))} disabled={pagination.page===pagination.totalPages} className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50">Next</button></div></div>}
         </div>
-        {error&&<div className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
+        {error&&<div role="alert" className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
       </div>
     </DashboardLayout>
   );

@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, Filter, ChevronDown, ChevronUp, Building2, Users, ChevronRight } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
+import { Plus, Search, Building2 } from 'lucide-react';
 import Link from 'next/link';
 import { Department, DepartmentType } from '@/types';
 
@@ -71,7 +72,7 @@ export default function DepartmentsPage() {
   const handleSort = (field: string) => {
     if (sortBy === field) {
       setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
-    } } else {
+    } else {
       setSortBy(field);
       setSortOrder('asc');
     }
@@ -120,8 +121,10 @@ export default function DepartmentsPage() {
         <form onSubmit={handleSearch} className="card p-4">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <label htmlFor="department-search" className="sr-only">Search departments</label>
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="department-search"
                 type="text"
                 placeholder="Search by name or code..."
                 value={search}
@@ -130,6 +133,8 @@ export default function DepartmentsPage() {
               />
             </div>
             <select
+              id="department-type-filter"
+              aria-label="Filter departments by type"
               value={typeFilter}
               onChange={(e) => {
                 setTypeFilter(e.target.value as DepartmentType | '');
@@ -142,6 +147,8 @@ export default function DepartmentsPage() {
               ))}
             </select>
             <select
+              id="department-active-filter"
+              aria-label="Filter departments by status"
               value={activeFilter}
               onChange={(e) => {
                 setActiveFilter(e.target.value as 'true' | 'false' | '');
@@ -159,6 +166,7 @@ export default function DepartmentsPage() {
         <div className="card">
           <div className="overflow-x-auto">
             <table className="w-full">
+              <caption className="sr-only">Departments</caption>
               <thead className="bg-gray-50">
                 <tr>
                   {[
@@ -171,24 +179,22 @@ export default function DepartmentsPage() {
                     { key: 'status', label: 'Status', sortable: true },
                     { key: 'actions', label: 'Actions', sortable: false }
                   ].map(col => (
-                    <th
+                    <SortableHeader
                       key={col.key}
-                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                      onClick={() => col.sortable && handleSort(col.key)}
-                      style={{ userSelect: 'none' }}
-                    >
-                      <div className="flex items-center gap-1">
-                        {col.label}
-                        {col.sortable && sortBy === col.key && (
-                          sortOrder === 'asc' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />
-                        )}
-                      </div>
-                    </th>
+                      columnKey={col.key}
+                      label={col.label}
+                      sortable={col.sortable}
+                      sortBy={sortBy}
+                      sortOrder={sortOrder}
+                      onSort={handleSort}
+                    />
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {departments.map(dept => (
+                {departments.length === 0 ? (
+                  <tr><td colSpan={8} className="px-6 py-8 text-center text-gray-500">No departments found.</td></tr>
+                ) : departments.map(dept => (
                   <tr key={dept.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                       {dept.code}
@@ -260,7 +266,7 @@ export default function DepartmentsPage() {
         </div>
 
         {error && (
-          <div className="text-center py-8 text-red-600">
+          <div role="alert" className="text-center py-8 text-red-600">
             <p>{error}</p>
             <button onClick={fetchDepartments} className="btn-primary mt-2">Retry</button>
           </div>

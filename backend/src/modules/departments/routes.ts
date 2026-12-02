@@ -4,12 +4,15 @@ import { asyncHandler, ValidationError, NotFoundError, ConflictError } from '../
 import { authMiddleware } from '../../middleware/auth';
 import { requirePermission, requireRole } from '../../middleware/rbac';
 import { db } from '../../db';
-import { departments, users } from '../../db/schema';
+import { departments, users, employees } from '../../db/schema';
 import { eq, and, ilike, or, desc, asc, count, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { createDepartmentSchema, updateDepartmentSchema, paginationParamsSchema } from '@peoplecore/shared';
 import { logger } from '../../utils/logger';
 
 const router = Router();
+const parentDepartment = alias(departments, 'parent');
+const departmentHead = alias(users, 'head');
 
 router.use(authMiddleware);
 
@@ -40,10 +43,8 @@ router.get('/', requirePermission('departments:read'), asyncHandler(async (req, 
     updatedAt: departments.updatedAt
   })
   .from(departments)
-  .leftJoin(departments.as('parent'), eq(departments.parentId, departments.as('parent').id))
-  .leftJoin(users.as('head'), eq(departments.headId, users.as('head').id));
-
-  const { employees } = await import('../../db/schema');
+  .leftJoin(parentDepartment, eq(departments.parentId, parentDepartment.id))
+  .leftJoin(departmentHead, eq(departments.headId, departmentHead.id));
 
   const conditions = [];
 

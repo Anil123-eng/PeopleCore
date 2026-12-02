@@ -23,6 +23,8 @@ import employeeRoutes from './modules/employees/routes';
 import departmentRoutes from './modules/departments/routes';
 import attendanceRoutes from './modules/attendance/routes';
 import leaveRoutes from './modules/leave/routes';
+import shiftRoutes from './modules/shifts/routes';
+import holidayRoutes from './modules/holidays/routes';
 import payrollRoutes from './modules/payroll/routes';
 import performanceRoutes from './modules/performance/routes';
 import documentRoutes from './modules/documents/routes';
@@ -32,7 +34,10 @@ const app = express();
 
 app.use(helmet({
   contentSecurityPolicy: false,
-  crossOriginEmbedderPolicy: false
+  crossOriginEmbedderPolicy: false,
+  crossOriginResourcePolicy: { policy: "same-origin" },
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+  frameguard: { action: "sameorigin" }
 }));
 
 app.use(cors({
@@ -56,9 +61,23 @@ app.use(morgan('combined', {
   }
 }));
 
-const limiter = rateLimit({
+const authLimiter = rateLimit({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
-  max: env.RATE_LIMIT_MAX_REQUESTS,
+  max: env.RATE_LIMIT_AUTH_MAX || 10,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many authentication attempts, please try again later'
+    }
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+const generalLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  max: env.RATE_LIMIT_MAX_REQUESTS || 100,
   message: {
     success: false,
     error: {
@@ -70,7 +89,8 @@ const limiter = rateLimit({
   legacyHeaders: false
 });
 
-app.use('/api', limiter);
+app.use('/api/auth', authLimiter);
+app.use('/api', generalLimiter);
 
 app.get('/health', async (req, res) => {
   const dbConnected = await testConnection();
@@ -110,6 +130,8 @@ app.use('/api/employees', employeeRoutes);
 app.use('/api/departments', departmentRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/leave', leaveRoutes);
+app.use('/api/shifts', shiftRoutes);
+app.use('/api/holidays', holidayRoutes);
 app.use('/api/payroll', payrollRoutes);
 app.use('/api/performance', performanceRoutes);
 app.use('/api/documents', documentRoutes);
@@ -128,26 +150,28 @@ app.use((req, res) => {
 
 app.use(errorHandler);
 
-const server = app.listen(env.PORT, env.HOST, () => {
-  logger.info(`Server started on ${env.HOST}:${env.PORT} in ${env.NODE_ENV} mode`);
-});
-
-const gracefulShutdown = async (signal: string) => {
-  logger.info(`${signal} received, starting graceful shutdown...`);
-  server.close(async () => {
-    logger.info('HTTP server closed');
-    await closePool();
-    logger.info('Database pool closed');
-    process.exit(0);
+if (require.main === module) {
+  const server = app.listen(env.PORT, env.HOST, () => {
+    logger.info(`Server started on ${env.HOST}:${env.PORT} in ${env.NODE_ENV} mode`);
   });
-  
-  setTimeout(() => {
-    logger.error('Forced shutdown after timeout');
-    process.exit(1);
-  }, 30000);
-};
 
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+  const gracefulShutdown = async (signal: string) => {
+    logger.info(`${signal} received, starting graceful shutdown...`);
+    server.close(async () => {
+      logger.info('HTTP server closed');
+      await closePool();
+      logger.info('Database pool closed');
+      process.exit(0);
+    });
+
+    setTimeout(() => {
+      logger.error('Forced shutdown after timeout');
+      process.exit(1);
+    }, 30000);
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+}
 
 export { app };

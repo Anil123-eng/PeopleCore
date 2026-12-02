@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, ChevronDown, ChevronUp, Calendar, Clock, User, AlertCircle, CheckCircle, XCircle, FileText } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
+import { Plus, Calendar, User } from 'lucide-react';
 import Link from 'next/link';
 import { LeaveRequest, LeaveStatus, LeaveType, Employee } from '@/types';
 
@@ -87,33 +88,34 @@ export default function LeavePage() {
 
         <form className="card p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value as LeaveStatus | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
+            <select id="leave-status-filter" aria-label="Filter leave requests by status" value={statusFilter} onChange={e => { setStatusFilter(e.target.value as LeaveStatus | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
               {statusOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
-            <select value={employeeFilter} onChange={e => { setEmployeeFilter(e.target.value); setPagination(p => ({ ...p, page: 1 })); }} className="input">
+            <select id="leave-employee-filter" aria-label="Filter leave requests by employee" value={employeeFilter} onChange={e => { setEmployeeFilter(e.target.value); setPagination(p => ({ ...p, page: 1 })); }} className="input">
               <option value="">All Employees</option>
               {employees.map(e => <option key={e.id} value={e.id}>{e.user?.firstName} {e.user?.lastName} ({e.employeeNumber})</option>)}
             </select>
-            <select value={leaveTypeFilter} onChange={e => { setLeaveTypeFilter(e.target.value as LeaveType | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
+            <select id="leave-type-filter" aria-label="Filter leave requests by type" value={leaveTypeFilter} onChange={e => { setLeaveTypeFilter(e.target.value as LeaveType | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
               {leaveTypeOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div><label className="label">Start Date</label><input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="input" /></div>
-            <div><label className="label">End Date</label><input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="input" /></div>
+            <div><label htmlFor="leave-start-date" className="label">Start Date</label><input id="leave-start-date" type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="input" /></div>
+            <div><label htmlFor="leave-end-date" className="label">End Date</label><input id="leave-end-date" type="date" value={endDate} onChange={e => setEndDate(e.target.value)} className="input" /></div>
             <div className="flex items-end"><button type="button" onClick={fetchData} className="btn-primary w-full">Filter</button></div>
           </div>
         </form>
 
         <div className="card">
           <div className="overflow-x-auto"><table className="w-full">
+            <caption className="sr-only">Leave requests</caption>
             <thead className="bg-gray-50"><tr>
               {[{key:'requestedAt',label:'Requested',sortable:true},{key:'employee',label:'Employee',sortable:false},{key:'leaveType',label:'Type',sortable:true},{key:'dates',label:'Dates',sortable:false},{key:'days',label:'Days',sortable:false},{key:'status',label:'Status',sortable:true},{key:'actions',label:'Actions',sortable:false}].map(col => (
-                <th key={col.key} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onClick={()=>col.sortable&&handleSort(col.key)} style={{userSelect:'none'}}>
-                  <div className="flex items-center gap-1">{col.label}{col.sortable&&sortBy===col.key&&(sortOrder==='asc'?<ChevronUp className="w-4 h-4"/>:<ChevronDown className="w-4 h-4"/>)}</div>
-                </th>
+                <SortableHeader key={col.key} columnKey={col.key} label={col.label} sortable={col.sortable} sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />
               ))}</tr></thead>
-            <tbody className="divide-y divide-gray-200">{requests.map(r=>(<tr key={r.id} className="hover:bg-gray-50">
+            <tbody className="divide-y divide-gray-200">{requests.length === 0 ? (
+              <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">No leave requests found.</td></tr>
+            ) : requests.map(r=>(<tr key={r.id} className="hover:bg-gray-50">
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900"><Calendar className="w-4 h-4 inline mr-1"/>{new Date(r.requestedAt).toLocaleDateString()}</td>
               <td className="px-6 py-4 whitespace-nowrap"><div className="flex items-center gap-2"><User className="w-4 h-4 text-primary-600"/><span className="text-sm font-medium text-gray-900">{r.employee?.user?.firstName} {r.employee?.user?.lastName}</span></div></td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600"><span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">{r.leaveType}</span></td>
@@ -121,10 +123,10 @@ export default function LeavePage() {
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{r.totalDays} days</td>
               <td className="px-6 py-4 whitespace-nowrap"><span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getStatusColor(r.status)}`}>{r.status}</span></td>
               <td className="px-6 py-4 whitespace-nowrap text-sm font-medium"><Link href={`/leave/requests/${r.id}`} className="text-primary-600 hover:text-primary-900 mr-3">View</Link></td>
-            </tr>)))}</tbody></table></div>
+            </tr>))}</tbody></table></div>
           {pagination.totalPages>1&&<div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between"><div className="text-sm text-gray-600">Showing {(pagination.page-1)*pagination.limit+1} to {Math.min(pagination.page*pagination.limit,pagination.total)} of {pagination.total}</div><div className="flex gap-2"><button onClick={()=>setPagination(p=>({...p,page:p.page-1}))} disabled={pagination.page===1} className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50">Previous</button><button onClick={()=>setPagination(p=>({...p,page:p.page+1}))} disabled={pagination.page===pagination.totalPages} className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50">Next</button></div></div>}
         </div>
-        {error&&<div className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
+        {error&&<div role="alert" className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
       </div>
     </DashboardLayout>
   );

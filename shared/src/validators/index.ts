@@ -289,7 +289,20 @@ export const updateHolidaySchema = createHolidaySchema.partial();
 
 export const loginSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(1),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password must be at most 128 characters')
+    .refine(
+      data => {
+        const hasUpperCase = /[A-Z]/.test(data);
+        const hasLowerCase = /[a-z]/.test(data);
+        const hasNumber = /[0-9]/.test(data);
+        const hasSymbol = /[!@#$%^&*(),.?":{}|<>]/.test(data);
+        return hasUpperCase && hasLowerCase && hasNumber && hasSymbol;
+      },
+      { message: 'Password must contain at least one uppercase letter, one lowercase letter, one number, and one symbol' }
+    ),
   rememberMe: z.boolean().optional()
 });
 

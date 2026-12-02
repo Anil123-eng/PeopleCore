@@ -6,10 +6,12 @@ import { requirePermission, requireRole } from '../../middleware/rbac';
 import { db } from '../../db';
 import { performanceReviews, employees, users } from '../../db/schema';
 import { eq, and, ilike, or, desc, asc, count, gte, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { createPerformanceReviewSchema, updatePerformanceReviewSchema, paginationParamsSchema } from '@peoplecore/shared';
 import { logger } from '../../utils/logger';
 
 const router = Router();
+const reviewer = alias(users, 'reviewer');
 
 router.use(authMiddleware);
 
@@ -43,7 +45,7 @@ router.get('/', requirePermission('performance:read'), asyncHandler(async (req, 
   .from(performanceReviews)
   .innerJoin(employees, eq(performanceReviews.employeeId, employees.id))
   .innerJoin(users, eq(employees.userId, users.id))
-  .leftJoin(users.as('reviewer'), eq(performanceReviews.reviewerId, users.as('reviewer').id));
+  .leftJoin(reviewer, eq(performanceReviews.reviewerId, reviewer.id));
 
   const conditions = [];
 
@@ -138,7 +140,7 @@ router.get('/:id', requirePermission('performance:read'), asyncHandler(async (re
   .from(performanceReviews)
   .innerJoin(employees, eq(performanceReviews.employeeId, employees.id))
   .innerJoin(users, eq(employees.userId, users.id))
-  .leftJoin(users.as('reviewer'), eq(performanceReviews.reviewerId, users.as('reviewer').id))
+  .leftJoin(reviewer, eq(performanceReviews.reviewerId, reviewer.id))
   .where(eq(performanceReviews.id, req.params.id))
   .limit(1);
 

@@ -5,11 +5,13 @@ import { authMiddleware } from '../../middleware/auth';
 import { requirePermission, requireRole } from '../../middleware/rbac';
 import { db } from '../../db';
 import { documents, employees, users } from '../../db/schema';
-import { eq, and, ilike, or, desc, asc, count } from 'drizzle-orm';
+import { eq, and, ilike, or, desc, asc, count, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { createDocumentSchema, updateDocumentSchema, paginationParamsSchema } from '@peoplecore/shared';
 import { logger } from '../../utils/logger';
 
 const router = Router();
+const uploader = alias(users, 'uploader');
 
 router.use(authMiddleware);
 
@@ -44,7 +46,7 @@ router.get('/', requirePermission('documents:read'), asyncHandler(async (req, re
   .from(documents)
   .innerJoin(employees, eq(documents.employeeId, employees.id))
   .innerJoin(users, eq(employees.userId, users.id))
-  .leftJoin(users.as('uploader'), eq(documents.uploadedBy, users.as('uploader').id));
+  .leftJoin(uploader, eq(documents.uploadedBy, uploader.id));
 
   const conditions = [];
 
@@ -130,7 +132,7 @@ router.get('/:id', requirePermission('documents:read'), asyncHandler(async (req,
   .from(documents)
   .innerJoin(employees, eq(documents.employeeId, employees.id))
   .innerJoin(users, eq(employees.userId, users.id))
-  .leftJoin(users.as('uploader'), eq(documents.uploadedBy, users.as('uploader').id))
+  .leftJoin(uploader, eq(documents.uploadedBy, uploader.id))
   .where(eq(documents.id, req.params.id))
   .limit(1);
 

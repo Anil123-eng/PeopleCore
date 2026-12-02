@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "jest",
+    "test:e2e": "playwright test",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "type-check": "tsc --noEmit"
@@ -18,6 +19,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "@tanstack/react-query": "^5.17.0",
+    "@tanstack/react-query-devtools": "^5.17.0",
     "axios": "^1.6.5",
     "zustand": "^4.5.0",
     "react-hook-form": "^7.49.3",
@@ -44,6 +46,7 @@
     "ts-jest": "^29.1.1",
     "@testing-library/react": "^14.1.2",
     "@testing-library/jest-dom": "^6.2.0",
-    "jest-environment-jsdom": "^29.7.0"
+    "jest-environment-jsdom": "^29.7.0",
+    "@playwright/test": "^1.41.2"
   }
 }

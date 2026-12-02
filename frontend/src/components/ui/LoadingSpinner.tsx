@@ -11,8 +11,15 @@ export function LoadingSpinner({ size = 'md', className = '' }: LoadingSpinnerPr
   };
 
   return (
-    <div className={`flex items-center justify-center ${className}`}>
-      <svg className={sizeClasses[size]} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <div className={`flex items-center justify-center ${className}`} data-testid="loading-spinner-container">
+      <svg
+        className={sizeClasses[size]}
+        viewBox="0 0 24 24"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        role="status"
+        aria-label="Loading"
+      >
         <circle
           className="text-gray-200"
           cx="12"

@@ -1,7 +1,13 @@
+import { afterAll } from '@jest/globals';
 import request from 'supertest';
 import { app } from '../src/index';
+import { closePool } from './db';
 
 describe('Metrics endpoint', () => {
+  afterAll(async () => {
+    await closePool();
+  });
+
   it('GET /metrics returns Prometheus exposition format', async () => {
     const res = await request(app).get('/metrics');
     expect(res.status).toBe(200);

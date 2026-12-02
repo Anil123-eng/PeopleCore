@@ -1,5 +1,6 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { LoadingSpinner } from './LoadingSpinner';
+import { StatCard } from './StatCard';
 
 describe('LoadingSpinner', () => {
   it('renders with default size', () => {
@@ -56,7 +57,7 @@ describe('StatCard', () => {
         bgColor="bg-green-50"
       />
     );
-    expect(screen.getByText('1,234,567')).toBeInTheDocument();
+    expect(screen.getByText(new Intl.NumberFormat().format(1234567))).toBeInTheDocument();
   });
 
   it('applies correct color classes', () => {
@@ -69,7 +70,7 @@ describe('StatCard', () => {
         bgColor="bg-red-50"
       />
     );
-    const card = screen.getByText('Test').closest('div');
+    const card = screen.getByText('Test').closest('.card');
     expect(card).toHaveClass('bg-red-50');
     expect(card).toHaveClass('border-red-600');
   });

@@ -4,9 +4,10 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { EmployeeTable } from '@/components/employees/EmployeeTable';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, Filter, ChevronDown, ChevronUp } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
+import { SummarySection } from '@/components/dashboard/SummarySection';
+import { Plus, Search } from 'lucide-react';
 import { Employee, EmploymentStatus } from '@/types';
 
 interface EmployeeListParams {
@@ -89,6 +90,20 @@ export default function EmployeesPage() {
     { value: 'suspended', label: 'Suspended' }
   ];
 
+  const statusColors: Record<string, string> = {
+    active: '#16a34a',
+    onboarding: '#2563eb',
+    on_leave: '#eab308',
+    terminated: '#dc2626',
+    suspended: '#6b7280',
+  };
+
+  const statusCounts = employees.reduce<Record<string, number>>((acc, emp) => {
+    acc[emp.employmentStatus] = (acc[emp.employmentStatus] || 0) + 1;
+    return acc;
+  }, {});
+  const departmentCount = new Set(employees.map((e) => e.department?.id).filter(Boolean)).size;
+
   if (loading && employees.length === 0) {
     return (
       <DashboardLayout>
@@ -113,11 +128,30 @@ export default function EmployeesPage() {
           </a>
         </div>
 
+        <SummarySection
+          title="Employee Lifecycle Summary"
+          subtitle="Live snapshot based on the current directory view"
+          metrics={[
+            { label: 'Total Employees', value: pagination.total },
+            { label: 'On This Page', value: employees.length },
+            { label: 'Active', value: statusCounts['active'] || 0 },
+            { label: 'Departments', value: departmentCount },
+          ]}
+          chartLabel="Employment status (current page)"
+          chart={Object.entries(statusCounts).map(([label, value]) => ({
+            label: label.replace('_', ' '),
+            value,
+            color: statusColors[label] ?? '#6b7280',
+          }))}
+        />
+
         <form onSubmit={handleSearch} className="card p-4">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <label htmlFor="employee-search" className="sr-only">Search employees</label>
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="employee-search"
                 type="text"
                 placeholder="Search by name, email, or employee number..."
                 value={search}
@@ -126,12 +160,14 @@ export default function EmployeesPage() {
               />
             </div>
             <select
+              id="employee-status-filter"
               value={statusFilter}
               onChange={(e) => {
                 setStatusFilter(e.target.value as EmploymentStatus | '');
                 setPagination(prev => ({ ...prev, page: 1 }));
               }}
               className="input w-full sm:w-48"
+              aria-label="Filter employees by status"
             >
               {statusOptions.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -143,6 +179,7 @@ export default function EmployeesPage() {
         <div className="card">
           <div className="overflow-x-auto">
             <table className="w-full">
+              <caption className="sr-only">Employee directory</caption>
               <thead className="bg-gray-50">
                 <tr>
                   {[
@@ -155,24 +192,22 @@ export default function EmployeesPage() {
                     { key: 'hireDate', label: 'Hire Date', sortable: true },
                     { key: 'actions', label: 'Actions', sortable: false }
                   ].map(col => (
-                    <th
+                    <SortableHeader
                       key={col.key}
-                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                      onClick={() => col.sortable && handleSort(col.key)}
-                      style={{ userSelect: 'none' }}
-                    >
-                      <div className="flex items-center gap-1">
-                        {col.label}
-                        {col.sortable && sortBy === col.key && (
-                          sortOrder === 'asc' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />
-                        )}
-                      </div>
-                    </th>
+                      columnKey={col.key}
+                      label={col.label}
+                      sortable={col.sortable}
+                      sortBy={sortBy}
+                      sortOrder={sortOrder}
+                      onSort={handleSort}
+                    />
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {employees.map(emp => (
+                {employees.length === 0 ? (
+                  <tr><td colSpan={8} className="px-6 py-8 text-center text-gray-500">No employees found.</td></tr>
+                ) : employees.map(emp => (
                   <tr key={emp.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                       {emp.employeeNumber}
@@ -206,10 +241,10 @@ export default function EmployeesPage() {
                       {emp.hireDate ? new Date(emp.hireDate).toLocaleDateString() : 'N/A'}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                      <a href={`/employees/${emp.id}`} className="text-primary-600 hover:text-primary-900 mr-3">
+                      <a href={`/employees/${emp.id}`} aria-label={`View ${emp.user?.firstName} ${emp.user?.lastName}`} className="text-primary-600 hover:text-primary-900 mr-3">
                         View
                       </a>
-                      <a href={`/employees/${emp.id}/edit`} className="text-gray-600 hover:text-gray-900">
+                      <a href={`/employees/${emp.id}/edit`} aria-label={`Edit ${emp.user?.firstName} ${emp.user?.lastName}`} className="text-gray-600 hover:text-gray-900">
                         Edit
                       </a>
                     </td>
@@ -245,7 +280,7 @@ export default function EmployeesPage() {
         </div>
 
         {error && (
-          <div className="text-center py-8 text-red-600">
+          <div role="alert" className="text-center py-8 text-red-600">
             <p>{error}</p>
             <button onClick={fetchEmployees} className="btn-primary mt-2">Retry</button>
           </div>

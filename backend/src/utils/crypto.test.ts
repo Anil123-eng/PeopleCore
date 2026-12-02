@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import { hashPassword, verifyPassword } from '../utils/crypto';
+import { UserRole } from '@peoplecore/shared';
+import { hashPassword, verifyPassword, generateSecureToken, hashToken } from '../utils/crypto';
 import { generateAccessToken, verifyAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt';
 
 describe('Crypto Utilities', () => {
@@ -42,11 +43,56 @@ describe('Crypto Utilities', () => {
   });
 });
 
+describe('Secure Token Utilities', () => {
+  describe('generateSecureToken', () => {
+    it('should generate a cryptographically random token of requested length', () => {
+      const token = generateSecureToken(32);
+      
+      expect(typeof token).toBe('string');
+      expect(token.length).toBe(64); // 32 bytes -> 64 hex chars
+      expect(/^[0-9a-f]+$/.test(token)).toBe(true);
+    });
+
+    it('should not generate predictable tokens', () => {
+      const tokens = new Set();
+      for (let i = 0; i < 100; i++) {
+        tokens.add(generateSecureToken(16));
+      }
+      expect(tokens.size).toBe(100);
+    });
+  });
+
+  describe('hashToken', () => {
+    it('should hash a token deterministically with SHA-256', () => {
+      const token = 'abc123';
+      const hash1 = hashToken(token);
+      const hash2 = hashToken(token);
+      
+      expect(hash1).toBe(hash2);
+      expect(hash1.length).toBe(64); // SHA-256 hex
+      expect(/^[0-9a-f]+$/.test(hash1)).toBe(true);
+      expect(hash1).not.toBe(token);
+    });
+
+    it('should produce different hashes for different tokens', () => {
+      expect(hashToken('token-a')).not.toBe(hashToken('token-b'));
+    });
+
+    it('should never store raw tokens - hash differs from input', () => {
+      const token = generateSecureToken(32);
+      const hash = hashToken(token);
+      
+      expect(hash).not.toBe(token);
+      expect(hashToken(token)).toBe(hash);
+    });
+  });
+});
+
 describe('JWT Utilities', () => {
   const testPayload = {
     sub: '123e4567-e89b-12d3-a456-426614174000',
     email: 'test@example.com',
-    role: 'employee',
+    role: UserRole.EMPLOYEE,
     permissions: ['employees:read']
   };
 

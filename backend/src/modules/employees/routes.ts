@@ -74,7 +74,10 @@ router.get('/', requirePermission('employees:read'), asyncHandler(async (req, re
   const sortColumn = sortBy ? employees[sortBy as keyof typeof employees] : employees.createdAt;
   query = query.orderBy(sortOrder === 'asc' ? asc(sortColumn) : desc(sortColumn));
 
-  const totalQuery = db.select({ count: count() }).from(employees);
+  const totalQuery = db.select({ count: count() }).from(employees)
+    .innerJoin(users, eq(employees.userId, users.id))
+    .leftJoin(departments, eq(employees.departmentId, departments.id))
+    .leftJoin(positions, eq(employees.positionId, positions.id));
   if (conditions.length > 0) {
     totalQuery.where(and(...conditions));
   }
@@ -148,7 +151,13 @@ router.get('/:id', requirePermission('employees:read'), asyncHandler(async (req,
 
 router.post('/', requirePermission('employees:write'), requireRole('hr_officer', 'administrator'), asyncHandler(async (req, res) => {
   const requestId = req.headers['x-request-id'] as string;
-  const log = logger.child({ requestId });
+  const idempotencyKey = req.headers['Idempotency-Key'] as string | undefined;
+  const log = logger.child({ requestId, idempotencyKey });
+
+  // Log the idempotency key for observability
+  if (idempotencyKey) {
+    log.info('Idempotency key received for employee creation');
+  }
 
   const result = createEmployeeSchema.safeParse(req.body);
   if (!result.success) {
@@ -162,9 +171,17 @@ router.post('/', requirePermission('employees:write'), requireRole('hr_officer',
     throw new ValidationError('User not found');
   }
 
+  // Idempotency check: if an employee already exists for this user, return the existing record
   const [existingEmployee] = await db.select().from(employees).where(eq(employees.userId, data.userId)).limit(1);
   if (existingEmployee) {
-    throw new ConflictError('Employee record already exists for this user');
+    if (idempotencyKey) {
+      log.info('Idempotency hit: returning existing employee', { employeeId: existingEmployee.id });
+    }
+    return res.json({
+      success: true,
+      data: existingEmployee,
+      requestId
+    });
   }
 
   const employeeNumber = generateEmployeeNumber();

@@ -143,15 +143,18 @@ uvicorn app.main:app --reload --port 8002
 
 ### 2. Attendance & Shifts
 - Multiple shift types (morning, afternoon, night, rotating, flexible)
+- Shift CRUD with automatic overnight detection (`endTime < startTime`)
 - Check-in/check-out with geolocation support
 - Overtime, late, and early departure tracking
-- Holiday and leave calendar integration
+- Holiday management with duplicate-date prevention and recurring holidays
+- Attendance correction requests with manager/HR review and audit logging
 
 ### 3. Leave Management
 - Multiple leave types (annual, sick, maternity, paternity, etc.)
-- Approval chains with manager/HR routing
+- Multi-level approval chain (MANAGER → HR_OFFICER) with per-level approve/reject
+- Transactional leave balance updates (pending on request, release on reject/cancel)
 - Leave balance tracking with carry-forward
-- Overlapping leave prevention
+- Overlapping leave prevention (counts pending + approved, excludes weekends/holidays)
 
 ### 4. Payroll Processing
 - Configurable pay components (earnings, deductions, taxes, benefits)
@@ -177,7 +180,8 @@ uvicorn app.main:app --reload --port 8002
 ## Security Features
 
 - JWT-based authentication with short-lived access tokens
-- Refresh token rotation with revocation
+- Refresh token rotation with token families and reuse detection (hashed at rest with SHA-256)
+- Password reset tokens hashed at rest (SHA-256), single-use atomic consumption, and expiry
 - Role-based access control (RBAC) with 5 roles
 - Resource-level authorization
 - Password hashing with bcrypt (12 rounds)
@@ -186,6 +190,7 @@ uvicorn app.main:app --reload --port 8002
 - Audit logging for all data changes
 - HTTPS enforcement in production
 - Secure headers with Helmet.js
+- Production secret validation (rejects weak/short secrets, exits on misconfiguration)
 
 ## API Documentation
 
@@ -217,6 +222,9 @@ cd services/analytics && pytest
 
 ### Production Checklist
 - [ ] Change all default secrets in environment variables
+- [ ] Copy `docker/.env.production.example` to `docker/.env` and fill in production values
+- [ ] Set `NODE_ENV=production` in backend environment
+- [ ] Set `PAYROLL_ENVIRONMENT=production` and `ANALYTICS_ENVIRONMENT=production` for Python services
 - [ ] Configure HTTPS with valid SSL certificates
 - [ ] Set up database backups and point-in-time recovery
 - [ ] Configure monitoring and alerting
@@ -228,7 +236,22 @@ cd services/analytics && pytest
 
 ### Docker Production Build
 ```bash
-docker-compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml up -d --build
+# From the project root
+cd docker
+
+# Copy production environment template
+cp .env.production.example .env
+
+# Edit .env with production values (all CHANGE_ME placeholders)
+
+# Start all services with production compose
+docker-compose -f docker-compose.prod.yml --env-file .env up -d --build
+
+# View logs
+docker-compose -f docker-compose.prod.yml logs -f
+
+# Stop services
+docker-compose -f docker-compose.prod.yml down
 ```
 
 ## Environment Variables
@@ -236,21 +259,26 @@ docker-compose -f docker/docker-compose.yml -f docker/docker-compose.prod.yml up
 Key environment variables (see `.env.example` in each service):
 
 ### Backend
+- `NODE_ENV` - Runtime environment (`development`, `test`, or `production`; defaults to `development`)
 - `DATABASE_URL` - PostgreSQL connection string
 - `REDIS_URL` - Redis connection string
-- `JWT_SECRET` - JWT signing secret (min 32 chars)
-- `JWT_REFRESH_SECRET` - Refresh token secret (min 32 chars)
+- `JWT_SECRET` - JWT signing secret (min 32 chars, min 64 in production)
+- `JWT_REFRESH_SECRET` - Refresh token secret (min 32 chars, min 64 in production)
 - `CORS_ORIGIN` - Allowed frontend origin
 
 ### Payroll Engine
 - `DATABASE_URL` - PostgreSQL connection string
 - `REDIS_URL` - Redis connection string
+- `PAYROLL_ENVIRONMENT` - Runtime environment (`development` or `production`)
+- `PAYROLL_JWT_SECRET` - JWT signing secret (min 64 chars in production)
 - `PAYROLL_PRECISION` - Decimal precision (default: 2)
 - `ROUNDING_MODE` - Rounding mode (default: ROUND_HALF_UP)
 
 ### Analytics
 - `DATABASE_URL` - PostgreSQL connection string
 - `REDIS_URL` - Redis connection string
+- `ANALYTICS_ENVIRONMENT` - Runtime environment (`development` or `production`)
+- `ANALYTICS_JWT_SECRET` - JWT signing secret (min 64 chars in production)
 
 ## Contributing
 

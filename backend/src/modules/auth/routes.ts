@@ -1,12 +1,13 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import { z } from 'zod';
 import { asyncHandler, ValidationError, UnauthorizedError, ConflictError } from '../../middleware/errorHandler';
 import { authMiddleware } from '../../middleware/auth';
 import { requirePermission } from '../../middleware/rbac';
 import { db } from '../../db';
-import { users, refreshTokens } from '../../db/schema';
-import { eq, and, gt } from 'drizzle-orm';
-import { hashPassword, verifyPassword, generateRandomString } from '../../utils/crypto';
+import { users, refreshTokens, passwordResetTokens } from '../../db/schema';
+import { eq, and, gt, isNull } from 'drizzle-orm';
+import { hashPassword, verifyPassword, generateRandomString, generateSecureToken, hashToken } from '../../utils/crypto';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../../utils/jwt';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
@@ -49,15 +50,17 @@ router.post('/login', asyncHandler(async (req, res) => {
 
   const refreshTokenValue = generateRefreshToken({
     sub: user.id,
-    tokenId: generateRandomString(32)
+    tokenId: generateSecureToken(32)
   });
 
+  const tokenHash = hashToken(refreshTokenValue);
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + (rememberMe ? 30 : 7));
 
   await db.insert(refreshTokens).values({
     userId: user.id,
-    token: refreshTokenValue,
+    tokenHash,
+    tokenFamily: crypto.randomUUID(),
     expiresAt
   });
 
@@ -97,46 +100,95 @@ router.post('/refresh', asyncHandler(async (req, res) => {
     throw new UnauthorizedError('Invalid refresh token');
   }
 
+  const tokenHash = hashToken(refreshToken);
+  const now = new Date();
+
+  // Locate the stored refresh token by hash (never compare raw tokens)
   const [storedToken] = await db.select()
     .from(refreshTokens)
     .where(and(
-      eq(refreshTokens.token, refreshToken),
-      eq(refreshTokens.userId, payload.sub),
-      gt(refreshTokens.expiresAt, new Date())
+      eq(refreshTokens.tokenHash, tokenHash),
+      eq(refreshTokens.userId, payload.sub)
     ))
     .limit(1);
 
-  if (!storedToken || storedToken.revokedAt) {
-    throw new UnauthorizedError('Refresh token revoked or expired');
+  if (!storedToken) {
+    log.warn('Refresh token not found', { userId: payload.sub });
+    throw new UnauthorizedError('Invalid refresh token');
+  }
+
+  // Reuse detection: token already revoked or rotated -> invalidate the whole family
+  if (storedToken.revokedAt || storedToken.replacedAt) {
+    await db.update(refreshTokens)
+      .set({ revokedAt: now })
+      .where(and(
+        eq(refreshTokens.tokenFamily, storedToken.tokenFamily),
+        isNull(refreshTokens.revokedAt)
+      ));
+    log.warn('Refresh token reuse detected; token family revoked', {
+      userId: payload.sub,
+      tokenFamily: storedToken.tokenFamily
+    });
+    throw new UnauthorizedError('Refresh token reuse detected; session revoked');
+  }
+
+  // Expiration enforcement
+  if (storedToken.expiresAt < now) {
+    throw new UnauthorizedError('Refresh token expired');
   }
 
   const [user] = await db.select().from(users).where(eq(users.id, payload.sub)).limit(1);
-
   if (!user || !user.isActive) {
     throw new UnauthorizedError('User not found or inactive');
   }
 
-  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.id, storedToken.id));
+  // Safe concurrent refresh: rotate inside a transaction with a row lock
+  const rotated = await db.transaction(async (tx) => {
+    const [current] = await tx.select()
+      .from(refreshTokens)
+      .where(eq(refreshTokens.id, storedToken.id))
+      .for('update')
+      .limit(1);
 
-  const newAccessToken = generateAccessToken({
-    sub: user.id,
-    email: user.email,
-    role: user.role,
-    permissions: getPermissionsForRole(user.role)
-  });
+    if (!current || current.revokedAt || current.replacedAt || current.expiresAt < now) {
+      throw new UnauthorizedError('Refresh token no longer valid');
+    }
 
-  const newRefreshToken = generateRefreshToken({
-    sub: user.id,
-    tokenId: generateRandomString(32)
-  });
+    const [freshUser] = await tx.select().from(users).where(eq(users.id, payload.sub)).limit(1);
+    if (!freshUser || !freshUser.isActive) {
+      throw new UnauthorizedError('User not found or inactive');
+    }
 
-  const newExpiresAt = new Date();
-  newExpiresAt.setDate(newExpiresAt.getDate() + 7);
+    // Revoke the current token and mark it as replaced
+    await tx.update(refreshTokens)
+      .set({ revokedAt: now, replacedAt: now })
+      .where(eq(refreshTokens.id, current.id));
 
-  await db.insert(refreshTokens).values({
-    userId: user.id,
-    token: newRefreshToken,
-    expiresAt: newExpiresAt
+    // Issue a new token in the same family (rotation)
+    const newRefreshTokenValue = generateRefreshToken({
+      sub: user.id,
+      tokenId: generateSecureToken(32)
+    });
+    const newTokenHash = hashToken(newRefreshTokenValue);
+    const newExpiresAt = new Date();
+    newExpiresAt.setDate(newExpiresAt.getDate() + 7);
+
+    await tx.insert(refreshTokens).values({
+      userId: user.id,
+      tokenHash: newTokenHash,
+      tokenFamily: current.tokenFamily,
+      parentTokenHash: tokenHash,
+      expiresAt: newExpiresAt
+    });
+
+    const newAccessToken = generateAccessToken({
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      permissions: getPermissionsForRole(user.role)
+    });
+
+    return { newAccessToken, newRefreshToken: newRefreshTokenValue };
   });
 
   log.info('Token refreshed', { userId: user.id });
@@ -144,8 +196,8 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: {
-      accessToken: newAccessToken,
-      refreshToken: newRefreshToken,
+      accessToken: rotated.newAccessToken,
+      refreshToken: rotated.newRefreshToken,
       expiresIn: 7 * 24 * 60 * 60
     },
     requestId
@@ -156,13 +208,15 @@ router.post('/logout', authMiddleware, asyncHandler(async (req, res) => {
   const requestId = req.headers['x-request-id'] as string;
   const log = logger.child({ requestId });
 
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith('Bearer ')) {
-    const token = authHeader.substring(7);
-    await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.token, token));
-  }
+  const now = new Date();
+  await db.update(refreshTokens)
+    .set({ revokedAt: now })
+    .where(and(
+      eq(refreshTokens.userId, req.user!.id),
+      isNull(refreshTokens.revokedAt)
+    ));
 
-  log.info('User logged out', { userId: req.user?.id });
+  log.info('User logged out; all sessions revoked', { userId: req.user!.id });
 
   res.json({
     success: true,
@@ -196,9 +250,13 @@ router.post('/change-password', authMiddleware, asyncHandler(async (req, res) =>
   const newHash = await hashPassword(newPassword);
   await db.update(users).set({ passwordHash: newHash, updatedAt: new Date() }).where(eq(users.id, user.id));
 
-  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.userId, user.id));
+  // Password-change revocation: invalidate all refresh tokens for the user
+  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(
+    eq(refreshTokens.userId, user.id),
+    isNull(refreshTokens.revokedAt)
+  ));
 
-  log.info('Password changed', { userId: user.id });
+  log.info('Password changed; all sessions revoked', { userId: user.id });
 
   res.json({
     success: true,
@@ -229,20 +287,37 @@ router.post('/forgot-password', asyncHandler(async (req, res) => {
     });
   }
 
-  const resetToken = generateRandomString(64);
+  // Cryptographically secure random token; only the hash is ever stored
+  const resetToken = generateSecureToken(32);
+  const tokenHash = hashToken(resetToken);
   const expiresAt = new Date();
-  expiresAt.setHours(expiresAt.getHours() + 1);
+  expiresAt.setHours(expiresAt.getHours() + 1); // 1 hour expiry
+
+  await db.insert(passwordResetTokens).values({
+    userId: user.id,
+    tokenHash,
+    expiresAt,
+    createdAt: new Date()
+  });
 
   log.info('Password reset requested', { userId: user.id });
 
-  res.json({
-    success: true,
-    data: { 
-      message: 'If the email exists, a reset link has been sent',
-      resetToken: env.NODE_ENV === 'development' ? resetToken : undefined
-    },
-    requestId
-  });
+  if (env.NODE_ENV === 'development') {
+    res.json({
+      success: true,
+      data: {
+        message: 'If the email exists, a reset link has been sent',
+        resetToken // Development only - do not use in production
+      },
+      requestId
+    });
+  } else {
+    res.json({
+      success: true,
+      data: { message: 'If the email exists, a reset link has been sent' },
+      requestId
+    });
+  }
 }));
 
 router.post('/reset-password', asyncHandler(async (req, res) => {
@@ -256,7 +331,44 @@ router.post('/reset-password', asyncHandler(async (req, res) => {
 
   const { token, newPassword } = result.data;
 
-  log.info('Password reset attempted', { token: token.substring(0, 8) + '...' });
+  // Hash the presented token before lookup; never store or compare raw tokens
+  const tokenHash = hashToken(token);
+  const now = new Date();
+
+  // Atomic token consumption: mark revoked only if not expired and not already consumed.
+  // Exactly one concurrent caller succeeds; the rest observe no row and get a generic response.
+  const [consumed] = await db.update(passwordResetTokens)
+    .set({ revokedAt: now })
+    .where(and(
+      eq(passwordResetTokens.tokenHash, tokenHash),
+      gt(passwordResetTokens.expiresAt, now),
+      isNull(passwordResetTokens.revokedAt)
+    ))
+    .returning({ id: passwordResetTokens.id, userId: passwordResetTokens.userId });
+
+  if (!consumed) {
+    // Invalid, expired, or already-used token: generic response to prevent enumeration
+    log.info('Password reset attempted with invalid/expired/used token');
+    return res.json({
+      success: true,
+      data: { message: 'Password reset successfully' },
+      requestId
+    });
+  }
+
+  // Hash the new password using the existing secure mechanism (bcrypt)
+  const newPasswordHash = await hashPassword(newPassword);
+
+  // Update the user's password
+  await db.update(users).set({ passwordHash: newPasswordHash, updatedAt: new Date() }).where(eq(users.id, consumed.userId));
+
+  // Invalidate existing refresh tokens on password change
+  await db.update(refreshTokens).set({ revokedAt: now }).where(and(
+    eq(refreshTokens.userId, consumed.userId),
+    isNull(refreshTokens.revokedAt)
+  ));
+
+  log.info('Password reset completed', { userId: consumed.userId });
 
   res.json({
     success: true,

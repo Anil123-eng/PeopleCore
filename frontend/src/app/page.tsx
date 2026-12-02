@@ -1,132 +1,106 @@
-'use client';
+import Link from 'next/link';
+import { SiteHeader } from '@/components/layout/SiteHeader';
+import { SiteFooter } from '@/components/layout/SiteFooter';
+import {
+  EmployeeLifecycleIllustration,
+  AttendanceLeaveIllustration,
+  PayrollAnalyticsIllustration,
+  AnalyticsIllustration,
+} from '@/components/marketing/FeatureIllustrations';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
-import { DashboardLayout } from '@/components/layout/DashboardLayout';
-import { StatCard } from '@/components/ui/StatCard';
-import { EmployeeTable } from '@/components/employees/EmployeeTable';
-import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Users, Clock, Calendar, DollarSign, TrendingUp, AlertCircle } from 'lucide-react';
+const features = [
+  {
+    title: 'Employee Lifecycle',
+    description:
+      'Easily onboard, manage profiles, and track the entire journey of your workforce from hire to retire.',
+    Illustration: EmployeeLifecycleIllustration,
+    href: '/employees',
+  },
+  {
+    title: 'Attendance and Leave',
+    description:
+      'Track hours, manage shifts, and approve leave requests effortlessly in real-time.',
+    Illustration: AttendanceLeaveIllustration,
+    href: '/attendance',
+  },
+  {
+    title: 'Payroll',
+    description:
+      'Calculate error-free payroll, generate payslips, and run payroll periods with confidence.',
+    Illustration: PayrollAnalyticsIllustration,
+    href: '/payroll',
+  },
+  {
+    title: 'Analytics',
+    description:
+      'Gain insights into headcount, attendance, and workforce trends with real-time analytics.',
+    Illustration: AnalyticsIllustration,
+    href: '/analytics',
+  },
+];
 
-export default function DashboardPage() {
-  const router = useRouter();
-  const [stats, setStats] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const checkAuth = async () => {
-      try {
-        const token = localStorage.getItem('accessToken');
-        if (!token) {
-          router.push('/login');
-          return;
-        }
-        await fetchStats();
-      } catch {
-        router.push('/login');
-      }
-    };
-    checkAuth();
-  }, [router]);
-
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      const [employeesRes, attendanceRes, leaveRes, payrollRes] = await Promise.all([
-        api.get('/employees?limit=1'),
-        api.get('/attendance?limit=1&startDate=' + new Date(new Date().setDate(1)).toISOString().split('T')[0] + '&endDate=' + new Date().toISOString().split('T')[0]),
-        api.get('/leave/requests?limit=1&status=pending'),
-        api.get('/payroll/runs?limit=1&status=calculated')
-      ]);
-      setStats({
-        totalEmployees: employeesRes.data.meta?.total || 0,
-        todayAttendance: attendanceRes.data.data?.length || 0,
-        pendingLeaves: leaveRes.data.meta?.total || 0,
-        pendingPayroll: payrollRes.data.meta?.total || 0
-      });
-    } catch (err: any) {
-      setError(err.response?.data?.error?.message || 'Failed to load dashboard');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <DashboardLayout>
-        <div className="flex items-center justify-center h-64">
-          <LoadingSpinner size="lg" />
-        </div>
-      </DashboardLayout>
-    );
-  }
-
-  if (error) {
-    return (
-      <DashboardLayout>
-        <div className="text-center py-12">
-          <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Error Loading Dashboard</h2>
-          <p className="text-gray-600 mb-4">{error}</p>
-          <button onClick={fetchStats} className="btn-primary">Retry</button>
-        </div>
-      </DashboardLayout>
-    );
-  }
-
-  const statCards = [
-    { title: 'Total Employees', value: stats?.totalEmployees || 0, icon: Users, color: 'text-blue-600', bgColor: 'bg-blue-50' },
-    { title: 'Today\'s Attendance', value: stats?.todayAttendance || 0, icon: Clock, color: 'text-green-600', bgColor: 'bg-green-50' },
-    { title: 'Pending Leave Requests', value: stats?.pendingLeaves || 0, icon: Calendar, color: 'text-yellow-600', bgColor: 'bg-yellow-50' },
-    { title: 'Pending Payroll Runs', value: stats?.pendingPayroll || 0, icon: DollarSign, color: 'text-purple-600', bgColor: 'bg-purple-50' }
-  ];
-
+export default function HomePage() {
   return (
-    <DashboardLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
-          <p className="text-gray-600 mt-1">Welcome back! Here's an overview of your HR metrics.</p>
-        </div>
+    <div className="flex min-h-screen flex-col bg-white">
+      <SiteHeader />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {statCards.map((stat, index) => (
-            <StatCard key={index} {...stat} />
-          ))}
-        </div>
-
-        <div className="card">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-semibold text-gray-900">Quick Actions</h2>
+      <main className="flex-1">
+        <section className="bg-gradient-to-b from-primary-50 to-white">
+          <div className="mx-auto max-w-4xl px-6 py-20 text-center">
+            <h1 className="text-balance text-4xl font-bold leading-tight text-gray-900 md:text-5xl">
+              Employee Lifecycle, Attendance, Leave, and Payroll in One Place.
+            </h1>
+            <p className="mx-auto mt-6 max-w-2xl text-lg text-gray-600">
+              PeopleCore simplifies workforce management, time tracking, and payroll runs.
+            </p>
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link
+                href="/register"
+                className="inline-flex items-center justify-center rounded-lg bg-primary-600 px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-primary-700"
+              >
+                Get Started
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex items-center justify-center rounded-lg bg-primary-100 px-6 py-3 text-sm font-medium text-primary-700 transition-colors hover:bg-primary-200"
+              >
+                Login
+              </Link>
+            </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <a href="/employees/new" className="p-4 border border-gray-200 rounded-lg hover:border-primary-300 hover:bg-primary-50 transition-colors">
-              <Users className="w-6 h-6 text-primary-600 mb-2" />
-              <h3 className="font-medium text-gray-900">Add Employee</h3>
-              <p className="text-sm text-gray-600 mt-1">Onboard a new team member</p>
-            </a>
-            <a href="/attendance" className="p-4 border border-gray-200 rounded-lg hover:border-primary-300 hover:bg-primary-50 transition-colors">
-              <Clock className="w-6 h-6 text-primary-600 mb-2" />
-              <h3 className="font-medium text-gray-900">Record Attendance</h3>
-              <p className="text-sm text-gray-600 mt-1">Mark today's attendance</p>
-            </a>
-            <a href="/leave/requests/new" className="p-4 border border-gray-200 rounded-lg hover:border-primary-300 hover:bg-primary-50 transition-colors">
-              <Calendar className="w-6 h-6 text-primary-600 mb-2" />
-              <h3 className="font-medium text-gray-900">Request Leave</h3>
-              <p className="text-sm text-gray-600 mt-1">Submit a leave request</p>
-            </a>
-            <a href="/payroll/runs" className="p-4 border border-gray-200 rounded-lg hover:border-primary-300 hover:bg-primary-50 transition-colors">
-              <DollarSign className="w-6 h-6 text-primary-600 mb-2" />
-              <h3 className="font-medium text-gray-900">Run Payroll</h3>
-              <p className="text-sm text-gray-600 mt-1">Process payroll for period</p>
-            </a>
-          </div>
-        </div>
+        </section>
 
-        <EmployeeTable />
-      </div>
-    </DashboardLayout>
+        <section className="mx-auto max-w-7xl px-6 py-16">
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4">
+            {features.map((feature) => (
+              <Link
+                key={feature.title}
+                href={feature.href}
+                className="group flex flex-col rounded-xl border border-gray-100 bg-white p-8 shadow-sm transition hover:border-primary-200 hover:shadow-md"
+              >
+                <div className="flex h-40 items-center justify-center">
+                  <feature.Illustration className="h-40 w-60" />
+                </div>
+                <h2 className="mt-6 text-xl font-semibold text-gray-900">{feature.title}</h2>
+                <p className="mt-3 flex-1 text-gray-600">{feature.description}</p>
+                <span className="mt-4 inline-flex items-center text-sm font-medium text-primary-600 group-hover:text-primary-700">
+                  View {feature.title}
+                  <svg
+                    className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" />
+                  </svg>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+    </div>
   );
 }

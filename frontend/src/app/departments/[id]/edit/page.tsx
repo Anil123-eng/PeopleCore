@@ -5,7 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { useForm } from 'react-hook_form';
+import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowLeft, Loader2, CheckCircle } from 'lucide-react';
@@ -148,22 +148,22 @@ export default function DepartmentEditPage() {
         <div className="card p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="label">Name <span className="text-red-500">*</span></label>
-              <input {...register('name')} className="input" />
-              {errors.name && <p className="mt-1 text-sm text-red-600">{errors.name.message}</p>}
+              <label htmlFor="department-name" className="label">Name <span aria-hidden="true" className="text-red-500">*</span></label>
+              <input id="department-name" aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? 'department-name-error' : undefined} {...register('name')} className="input" />
+              {errors.name && <p id="department-name-error" role="alert" className="mt-1 text-sm text-red-600">{errors.name.message}</p>}
             </div>
 
             <div>
-              <label className="label">Code <span className="text-red-500">*</span></label>
-              <input {...register('code')} className="input" maxLength={20} />
-              {errors.code && <p className="mt-1 text-sm text-red-600">{errors.code.message}</p>}
+              <label htmlFor="department-code" className="label">Code <span aria-hidden="true" className="text-red-500">*</span></label>
+              <input id="department-code" aria-invalid={Boolean(errors.code)} aria-describedby={errors.code ? 'department-code-error' : undefined} {...register('code')} className="input" maxLength={20} />
+              {errors.code && <p id="department-code-error" role="alert" className="mt-1 text-sm text-red-600">{errors.code.message}</p>}
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="label">Type <span className="text-red-500">*</span></label>
-              <select {...register('type')} className="input">
+              <label htmlFor="department-type" className="label">Type <span aria-hidden="true" className="text-red-500">*</span></label>
+              <select id="department-type" aria-invalid={Boolean(errors.type)} aria-describedby={errors.type ? 'department-type-error' : undefined} {...register('type')} className="input">
                 <option value="engineering">Engineering</option>
                 <option value="sales">Sales</option>
                 <option value="marketing">Marketing</option>
@@ -172,12 +172,12 @@ export default function DepartmentEditPage() {
                 <option value="operations">Operations</option>
                 <option value="executive">Executive</option>
               </select>
-              {errors.type && <p className="mt-1 text-sm text-red-600">{errors.type.message}</p>}
+              {errors.type && <p id="department-type-error" role="alert" className="mt-1 text-sm text-red-600">{errors.type.message}</p>}
             </div>
 
             <div>
-              <label className="label">Status</label>
-              <select {...register('isActive')} className="input">
+              <label htmlFor="department-status" className="label">Status</label>
+              <select id="department-status" {...register('isActive')} className="input">
                 <option value="true">Active</option>
                 <option value="false">Inactive</option>
               </select>
@@ -186,8 +186,8 @@ export default function DepartmentEditPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="label">Parent Department</label>
-              <select {...register('parentId')} className="input">
+              <label htmlFor="department-parent" className="label">Parent Department</label>
+              <select id="department-parent" {...register('parentId')} className="input">
                 <option value="">None (Top level)</option>
                 {departments.filter(d => d.id !== params.id).map(d => (
                   <option key={d.id} value={d.id}>{d.name} ({d.code})</option>
@@ -196,8 +196,8 @@ export default function DepartmentEditPage() {
             </div>
 
             <div>
-              <label className="label">Department Head</label>
-              <select {...register('headId')} className="input">
+              <label htmlFor="department-head" className="label">Department Head</label>
+              <select id="department-head" {...register('headId')} className="input">
                 <option value="">Not assigned</option>
                 {users.map(u => (
                   <option key={u.id} value={u.id}>{u.firstName} {u.lastName} ({u.email})</option>
@@ -207,13 +207,14 @@ export default function DepartmentEditPage() {
           </div>
 
           <div>
-            <label className="label">Budget</label>
-            <input type="number" step="0.01" {...register('budget')} className="input" placeholder="0.00" />
+            <label htmlFor="department-budget" className="label">Budget</label>
+            <input id="department-budget" type="number" step="0.01" aria-invalid={Boolean(errors.budget)} aria-describedby={errors.budget ? 'department-budget-error' : undefined} {...register('budget')} className="input" placeholder="0.00" />
+            {errors.budget && <p id="department-budget-error" role="alert" className="mt-1 text-sm text-red-600">{errors.budget.message}</p>}
           </div>
 
           <div>
-            <label className="label">Description</label>
-            <textarea {...register('description')} className="input" rows={3} />
+            <label htmlFor="department-description" className="label">Description</label>
+            <textarea id="department-description" {...register('description')} className="input" rows={3} />
           </div>
         </div>
 
@@ -237,11 +238,6 @@ export default function DepartmentEditPage() {
           </button>
         </div>
 
-        {errors.form && (
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-            <p className="text-red-600">{errors.form.message}</p>
-          </div>
-        )}
       </form>
     </DashboardLayout>
   );

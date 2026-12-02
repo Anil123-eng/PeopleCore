@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
-import { LoadingSpinner } from '@/ui/LoadingSpinner';
-import { MoreVertical, Edit, Trash2, Eye } from 'lucide-react';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { Edit, Trash2, Eye } from 'lucide-react';
 
 interface Employee {
   id: string;
@@ -127,14 +127,23 @@ export function EmployeeTable() {
                   </td>
                   <td className="px-4 py-4 text-right">
                     <div className="flex items-center justify-end space-x-2">
-                      <button className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-                        <Eye className="w-4 h-4" />
+                      <button
+                        className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100"
+                        aria-label={`View ${employee.firstName} ${employee.lastName}`}
+                      >
+                        <Eye className="w-4 h-4" aria-hidden="true" />
                       </button>
-                      <button className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-                        <Edit className="w-4 h-4" />
+                      <button
+                        className="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100"
+                        aria-label={`Edit ${employee.firstName} ${employee.lastName}`}
+                      >
+                        <Edit className="w-4 h-4" aria-hidden="true" />
                       </button>
-                      <button className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50">
-                        <Trash2 className="w-4 h-4" />
+                      <button
+                        className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-red-50"
+                        aria-label={`Delete ${employee.firstName} ${employee.lastName}`}
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </td>

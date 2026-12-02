@@ -25,7 +25,7 @@ import {
 import toast from 'react-hot-toast';
 
 const navigation = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+  { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { name: 'Employees', href: '/employees', icon: Users },
   { name: 'Departments', href: '/departments', icon: Building2 },
   { name: 'Attendance', href: '/attendance', icon: Clock },
@@ -63,13 +63,14 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-gray-50">
       <aside
+        id="primary-sidebar"
         className={`fixed inset-y-0 left-0 z-50 w-64 bg-white border-r border-gray-200 transform transition-transform duration-200 lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div className="flex flex-col h-full">
           <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200">
-            <Link href="/" className="flex items-center">
+            <Link href="/dashboard" className="flex items-center">
               <div className="h-8 w-8 bg-primary-600 rounded-lg flex items-center justify-center">
                 <Building2 className="w-5 h-5 text-white" />
               </div>
@@ -78,8 +79,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             <button
               className="lg:hidden p-2 text-gray-500 hover:text-gray-700"
               onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+              aria-controls="primary-sidebar"
             >
-              <X className="w-6 h-6" aria-label="Close menu" />
+              <X className="w-6 h-6" aria-hidden="true" />
             </button>
           </div>
           
@@ -150,8 +153,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
               className="lg:hidden p-2 text-gray-500 hover:text-gray-700"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open sidebar"
+              aria-expanded={sidebarOpen}
+              aria-controls="primary-sidebar"
             >
-              <Menu className="w-6 h-6" />
+              <Menu className="w-6 h-6" aria-hidden="true" />
             </button>
             
             <div className="flex-1 lg:flex-none">
@@ -165,18 +170,21 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                 <button
                   onClick={() => setUserMenuOpen(!userMenuOpen)}
                   className="flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100"
+                  aria-label={userMenuOpen ? 'Close account menu' : 'Open account menu'}
+                  aria-expanded={userMenuOpen}
+                  aria-controls="account-menu"
                 >
                   <div className="h-8 w-8 bg-primary-100 rounded-full flex items-center justify-center">
-                    <User className="w-5 h-5 text-primary-600" />
+                    <User className="w-5 h-5 text-primary-600" aria-hidden="true" />
                   </div>
                   <span className="hidden sm:block text-sm font-medium text-gray-700">
                     {user?.firstName} {user?.lastName}
                   </span>
-                  <ChevronDown className="w-4 h-4 text-gray-400" />
+                  <ChevronDown className="w-4 h-4 text-gray-400" aria-hidden="true" />
                 </button>
                 
                 {userMenuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
+                  <div id="account-menu" className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50">
                     <Link
                       href="/profile"
                       className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"

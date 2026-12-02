@@ -340,6 +340,9 @@ export const leaveRequests = pgTable('leave_requests', {
   rejectedReason: text('rejected_reason'),
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
   attachmentUrl: varchar('attachment_url', { length: 500 }),
+  approvalLevel: integer('approval_level').notNull().default(1),
+  approvalChain: jsonb('approval_chain').notNull().default([]),
+  nextApproverId: uuid('next_approver_id').references(() => users.id),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by'),
@@ -573,15 +576,58 @@ export const holidays = pgTable('holidays', {
 export const refreshTokens = pgTable('refresh_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-  token: varchar('token', { length: 500 }).notNull().unique(),
+  token: varchar('token', { length: 500 }),
+  tokenHash: varchar('token_hash', { length: 500 }).notNull().unique(),
+  tokenFamily: uuid('token_family').notNull().defaultRandom(),
+  parentTokenHash: varchar('parent_token_hash', { length: 500 }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  replacedAt: timestamp('replaced_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  createdBy: uuid('created_by')
+}, (table) => ({
+  tokenHashIdx: uniqueIndex('refresh_tokens_token_hash_idx').on(table.tokenHash),
+  tokenFamilyIdx: index('refresh_tokens_token_family_idx').on(table.tokenFamily),
+  userIdIdx: index('refresh_tokens_user_id_idx').on(table.userId),
+  expiresAtIdx: index('refresh_tokens_expires_at_idx').on(table.expiresAt)
+}));
+
+export const attendanceCorrectionRequests = pgTable('attendance_correction_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  attendanceId: uuid('attendance_id').notNull().references(() => attendances.id, { onDelete: 'cascade' }),
+  employeeId: uuid('employee_id').notNull().references(() => employees.id, { onDelete: 'cascade' }),
+  requestedBy: uuid('requested_by').notNull().references(() => users.id),
+  originalCheckInTime: timestamp('original_check_in_time', { withTimezone: true }),
+  originalCheckOutTime: timestamp('original_check_out_time', { withTimezone: true }),
+  requestedCheckInTime: timestamp('requested_check_in_time', { withTimezone: true }),
+  requestedCheckOutTime: timestamp('requested_check_out_time', { withTimezone: true }),
+  originalStatus: attendanceStatusEnum('original_status'),
+  requestedStatus: attendanceStatusEnum('requested_status'),
+  reason: text('reason').notNull(),
+  status: varchar('status', { length: 20 }).notNull().default('pending'),
+  reviewedBy: uuid('reviewed_by').references(() => users.id),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  reviewComment: text('review_comment'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+}, (table) => ({
+  attendanceIdIdx: index('attendance_correction_requests_attendance_id_idx').on(table.attendanceId),
+  employeeIdIdx: index('attendance_correction_requests_employee_id_idx').on(table.employeeId),
+  statusIdx: index('attendance_correction_requests_status_idx').on(table.status)
+}));
+
+export const passwordResetTokens = pgTable('password_reset_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 500 }).notNull().unique(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   createdBy: uuid('created_by')
 }, (table) => ({
-  tokenIdx: uniqueIndex('refresh_tokens_token_idx').on(table.token),
-  userIdIdx: index('refresh_tokens_user_id_idx').on(table.userId),
-  expiresAtIdx: index('refresh_tokens_expires_at_idx').on(table.expiresAt)
+  tokenHashIdx: uniqueIndex('password_reset_tokens_token_hash_idx').on(table.tokenHash),
+  userIdIdx: index('password_reset_tokens_user_id_idx').on(table.userId),
+  expiresAtIdx: index('password_reset_tokens_expires_at_idx').on(table.expiresAt)
 }));
 
 export const usersRelations = relations(users, ({ many, one }) => ({
@@ -597,7 +643,8 @@ export const usersRelations = relations(users, ({ many, one }) => ({
   performanceReviewsReviewed: many(performanceReviews, { relationName: 'reviewer' }),
   documentsUploaded: many(documents, { relationName: 'uploadedBy' }),
   auditLogs: many(auditLogs, { relationName: 'performedBy' }),
-  refreshTokens: many(refreshTokens)
+  refreshTokens: many(refreshTokens),
+  passwordResetTokens: many(passwordResetTokens)
 }));
 
 export const departmentsRelations = relations(departments, ({ one, many }) => ({
@@ -708,6 +755,10 @@ export const refreshTokensRelations = relations(refreshTokens, ({ one }) => ({
   user: one(users, { fields: [refreshTokens.userId], references: [users.id] })
 }));
 
+export const passwordResetTokensRelations = relations(passwordResetTokens, ({ one }) => ({
+  user: one(users, { fields: [passwordResetTokens.userId], references: [users.id] })
+}));
+
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
 export type Department = typeof departments.$inferSelect;
@@ -752,3 +803,7 @@ export type Holiday = typeof holidays.$inferSelect;
 export type NewHoliday = typeof holidays.$inferInsert;
 export type RefreshToken = typeof refreshTokens.$inferSelect;
 export type NewRefreshToken = typeof refreshTokens.$inferInsert;
+export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
+export type NewPasswordResetToken = typeof passwordResetTokens.$inferInsert;
+export type AttendanceCorrectionRequest = typeof attendanceCorrectionRequests.$inferSelect;
+export type NewAttendanceCorrectionRequest = typeof attendanceCorrectionRequests.$inferInsert;

@@ -9,10 +9,12 @@ import { AlertCircle, Building2, User, Users, ChevronRight } from 'lucide-react'
 import Link from 'next/link';
 import { Department, User as UserType, Employee } from '@/types';
 
+type DepartmentDetails = Department & { employees?: Employee[] };
+
 export default function DepartmentDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const [department, setDepartment] = useState<Department | null>(null);
+  const [department, setDepartment] = useState<DepartmentDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

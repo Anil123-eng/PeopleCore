@@ -15,6 +15,34 @@
       "when": 1796130074679,
       "tag": "0001_glamorous_ben_parker",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796130074680,
+      "tag": "0002_secure_password_reset_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796146800000,
+      "tag": "0003_clear_legacy_refresh_token_values",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796200000000,
+      "tag": "0004_leave_approval_chain",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796210000000,
+      "tag": "0005_attendance_correction_requests",
+      "breakpoints": true
     }
   ]
 }

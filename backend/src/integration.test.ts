@@ -1,7 +1,17 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import { describe, it, expect, beforeAll, afterAll } from '@jest/globals';
 import request from 'supertest';
-import express from 'express';
 import { app } from '../src/index';
+import { closePool, db } from '../src/db';
+import { refreshTokens } from '../src/db/schema';
+import { eq } from 'drizzle-orm';
+import { hashToken } from '../src/utils/crypto';
+import {
+  TEST_ADMIN_EMAIL,
+  TEST_EMPLOYEE_EMAIL,
+  TEST_EMPLOYEE_ID,
+  TEST_SECOND_EMPLOYEE_ID,
+  TEST_USER_PASSWORD
+} from './config/testFixtures';
 
 describe('Backend API Integration Tests', () => {
   let authToken: string;
@@ -9,6 +19,10 @@ describe('Backend API Integration Tests', () => {
 
   beforeAll(async () => {
     await new Promise(resolve => setTimeout(resolve, 1000));
+  });
+
+  afterAll(async () => {
+    await closePool();
   });
 
   describe('Health Checks', () => {
@@ -29,8 +43,8 @@ describe('Backend API Integration Tests', () => {
       const response = await request(app)
         .post('/api/auth/login')
         .send({
-          email: 'admin@peoplecore.com',
-          password: 'Admin@123',
+          email: TEST_ADMIN_EMAIL,
+          password: TEST_USER_PASSWORD,
         });
 
       expect(response.status).toBe(200);
@@ -44,12 +58,56 @@ describe('Backend API Integration Tests', () => {
       const response = await request(app)
         .post('/api/auth/login')
         .send({
-          email: 'admin@peoplecore.com',
-          password: 'wrongpassword',
+          email: TEST_ADMIN_EMAIL,
+          password: 'WrongPassword123!',
         });
 
       expect(response.status).toBe(401);
       expect(response.body.success).toBe(false);
+    });
+
+    it('should hash refresh tokens, rotate them, and revoke a reused token family', async () => {
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({
+          email: TEST_ADMIN_EMAIL,
+          password: TEST_USER_PASSWORD,
+        });
+
+      expect(login.status).toBe(200);
+      const originalRefreshToken = login.body.data.refreshToken as string;
+      const originalHash = hashToken(originalRefreshToken);
+      const [storedOriginal] = await db.select().from(refreshTokens)
+        .where(eq(refreshTokens.tokenHash, originalHash))
+        .limit(1);
+
+      expect(storedOriginal).toBeDefined();
+      expect(storedOriginal.token).toBeNull();
+      expect(storedOriginal.tokenHash).toBe(originalHash);
+
+      const refresh = await request(app)
+        .post('/api/auth/refresh')
+        .send({ refreshToken: originalRefreshToken });
+
+      expect(refresh.status).toBe(200);
+      const rotatedRefreshToken = refresh.body.data.refreshToken as string;
+      expect(rotatedRefreshToken).not.toBe(originalRefreshToken);
+
+      const [rotatedOriginal] = await db.select().from(refreshTokens)
+        .where(eq(refreshTokens.tokenHash, originalHash))
+        .limit(1);
+      expect(rotatedOriginal.revokedAt).toBeInstanceOf(Date);
+      expect(rotatedOriginal.replacedAt).toBeInstanceOf(Date);
+
+      const replay = await request(app)
+        .post('/api/auth/refresh')
+        .send({ refreshToken: originalRefreshToken });
+      expect(replay.status).toBe(401);
+
+      const revokedSuccessor = await request(app)
+        .post('/api/auth/refresh')
+        .send({ refreshToken: rotatedRefreshToken });
+      expect(revokedSuccessor.status).toBe(401);
     });
 
     it('GET /api/auth/me should return current user', async () => {
@@ -59,7 +117,7 @@ describe('Backend API Integration Tests', () => {
 
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
-      expect(response.body.data.email).toBe('admin@peoplecore.com');
+      expect(response.body.data.email).toBe(TEST_ADMIN_EMAIL);
       expect(response.body.data.role).toBe('administrator');
     });
   });
@@ -93,7 +151,7 @@ describe('Backend API Integration Tests', () => {
       const response = await request(app)
         .get('/api/employees')
         .set('Authorization', `Bearer ${adminToken}`)
-        .query({ departmentId: 'some-uuid' });
+        .query({ departmentId: '00000000-0000-4000-8000-000000000000' });
 
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
@@ -158,8 +216,8 @@ describe('Backend API Integration Tests', () => {
         .set('Authorization', `Bearer ${adminToken}`)
         .send({
           records: [
-            { employeeId: '123e4567-e89b-12d3-a456-426614174000', date: '2024-01-15', status: 'present' },
-            { employeeId: '123e4567-e89b-12d3-a456-426614174001', date: '2024-01-15', status: 'present' },
+            { employeeId: TEST_EMPLOYEE_ID, date: '2024-01-15', status: 'present' },
+            { employeeId: TEST_SECOND_EMPLOYEE_ID, date: '2024-01-15', status: 'present' },
           ],
         });
 
@@ -181,7 +239,7 @@ describe('Backend API Integration Tests', () => {
 
     it('GET /api/leave/balances/:employeeId should return leave balances', async () => {
       const response = await request(app)
-        .get('/api/leave/balances/123e4567-e89b-12d3-a456-426614174000')
+        .get(`/api/leave/balances/${TEST_EMPLOYEE_ID}`)
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(response.status).toBe(200);
@@ -277,18 +335,18 @@ describe('Backend API Integration Tests', () => {
       const employeeLogin = await request(app)
         .post('/api/auth/login')
         .send({
-          email: 'employee@peoplecore.com',
-          password: 'Employee@123',
+          email: TEST_EMPLOYEE_EMAIL,
+          password: TEST_USER_PASSWORD,
         });
 
-      if (employeeLogin.status === 200) {
-        const employeeToken = employeeLogin.body.data.accessToken;
-        const response = await request(app)
-          .get('/api/audit')
-          .set('Authorization', `Bearer ${employeeToken}`);
+      expect(employeeLogin.status).toBe(200);
+      expect(employeeLogin.body.success).toBe(true);
+      const employeeToken = employeeLogin.body.data.accessToken;
+      const response = await request(app)
+        .get('/api/audit')
+        .set('Authorization', `Bearer ${employeeToken}`);
 
-        expect(response.status).toBe(403);
-      }
+      expect(response.status).toBe(403);
     });
   });
 

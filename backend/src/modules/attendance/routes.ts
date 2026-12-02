@@ -4,7 +4,7 @@ import { asyncHandler, ValidationError, NotFoundError } from '../../middleware/e
 import { authMiddleware } from '../../middleware/auth';
 import { requirePermission, requireRole, requireOwnershipOrPermission } from '../../middleware/rbac';
 import { db } from '../../db';
-import { attendances, employees, users, shifts } from '../../db/schema';
+import { attendances, employees, users, shifts, attendanceCorrectionRequests, auditLogs } from '../../db/schema';
 import { eq, and, ilike, or, desc, asc, count, gte, lte, sql } from 'drizzle-orm';
 import { createAttendanceSchema, updateAttendanceSchema, paginationParamsSchema } from '@peoplecore/shared';
 import { logger } from '../../utils/logger';
@@ -305,6 +305,16 @@ router.post('/bulk', requirePermission('attendance:write'), requireRole(UserRole
       continue;
     }
 
+    const [employee] = await db.select({ id: employees.id })
+      .from(employees)
+      .where(eq(employees.id, result.data.employeeId))
+      .limit(1);
+
+    if (!employee) {
+      errors.push({ record, errors: { employeeId: 'Employee not found' } });
+      continue;
+    }
+
     const [existing] = await db.select()
       .from(attendances)
       .where(and(
@@ -379,6 +389,120 @@ router.get('/summary/:employeeId', requirePermission('attendance:read'), asyncHa
     data: summary[0],
     requestId
   });
+}));
+
+router.post('/:id/correction-requests', requirePermission('attendance:correction:write'), asyncHandler(async (req, res) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const log = logger.child({ requestId });
+
+  const { requestedCheckInTime, requestedCheckOutTime, requestedStatus, reason } = req.body;
+  if (!reason || typeof reason !== 'string' || reason.trim().length === 0) {
+    throw new ValidationError('Correction reason is required');
+  }
+
+  const [attendance] = await db.select().from(attendances).where(eq(attendances.id, req.params.id)).limit(1);
+  if (!attendance) {
+    throw new NotFoundError('Attendance record', req.params.id);
+  }
+
+  const [employee] = await db.select({ userId: employees.userId }).from(employees).where(eq(employees.id, attendance.employeeId)).limit(1);
+  if (req.user?.role === UserRole.EMPLOYEE && employee?.userId !== req.user.id) {
+    throw new ValidationError('You can only request corrections for your own attendance');
+  }
+
+  const [correction] = await db.insert(attendanceCorrectionRequests).values({
+    attendanceId: attendance.id,
+    employeeId: attendance.employeeId,
+    requestedBy: req.user!.id,
+    originalCheckInTime: attendance.checkInTime,
+    originalCheckOutTime: attendance.checkOutTime,
+    requestedCheckInTime: requestedCheckInTime ? new Date(requestedCheckInTime) : null,
+    requestedCheckOutTime: requestedCheckOutTime ? new Date(requestedCheckOutTime) : null,
+    originalStatus: attendance.status,
+    requestedStatus: requestedStatus ?? null,
+    reason: reason.trim(),
+    status: 'pending'
+  }).returning();
+
+  log.info('Attendance correction requested', { correctionId: correction.id, attendanceId: attendance.id });
+
+  res.status(201).json({ success: true, data: correction, requestId });
+}));
+
+router.get('/correction-requests', requirePermission('attendance:read'), asyncHandler(async (req, res) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const log = logger.child({ requestId });
+
+  const { status, employeeId } = req.query;
+  const conditions = [];
+  if (status) conditions.push(eq(attendanceCorrectionRequests.status, status as string));
+  if (employeeId) conditions.push(eq(attendanceCorrectionRequests.employeeId, employeeId as string));
+
+  let query = db.select().from(attendanceCorrectionRequests);
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as typeof query;
+  }
+  const items = await query.orderBy(desc(attendanceCorrectionRequests.createdAt));
+
+  log.info('Attendance correction requests fetched', { count: items.length });
+
+  res.json({ success: true, data: items, requestId });
+}));
+
+router.post('/correction-requests/:id/review', requirePermission('attendance:write'), asyncHandler(async (req, res) => {
+  const requestId = req.headers['x-request-id'] as string;
+  const log = logger.child({ requestId });
+
+  const { decision, comment } = req.body;
+  if (decision !== 'approve' && decision !== 'reject') {
+    throw new ValidationError('Decision must be "approve" or "reject"');
+  }
+
+  const result = await db.transaction(async (tx) => {
+    const [correction] = await tx.select().from(attendanceCorrectionRequests).where(eq(attendanceCorrectionRequests.id, req.params.id)).limit(1);
+    if (!correction) {
+      throw new NotFoundError('Correction request', req.params.id);
+    }
+    if (correction.status !== 'pending') {
+      throw new ValidationError('Correction request has already been reviewed');
+    }
+
+    if (decision === 'approve') {
+      const updateData: Record<string, unknown> = { updatedAt: new Date() };
+      if (correction.requestedCheckInTime !== null) updateData.checkInTime = correction.requestedCheckInTime;
+      if (correction.requestedCheckOutTime !== null) updateData.checkOutTime = correction.requestedCheckOutTime;
+      if (correction.requestedStatus !== null) updateData.status = correction.requestedStatus;
+      updateData.approvedBy = req.user!.id;
+      updateData.approvedAt = new Date();
+      await tx.update(attendances).set(updateData).where(eq(attendances.id, correction.attendanceId));
+
+      await tx.insert(auditLogs).values({
+        entityType: 'attendance',
+        entityId: correction.attendanceId,
+        action: 'update',
+        performedBy: req.user!.id,
+        oldValues: { checkInTime: correction.originalCheckInTime, checkOutTime: correction.originalCheckOutTime, status: correction.originalStatus },
+        newValues: { checkInTime: correction.requestedCheckInTime, checkOutTime: correction.requestedCheckOutTime, status: correction.requestedStatus },
+        requestId
+      });
+    }
+
+    const [reviewed] = await tx.update(attendanceCorrectionRequests)
+      .set({
+        status: decision === 'approve' ? 'approved' : 'rejected',
+        reviewedBy: req.user!.id,
+        reviewedAt: new Date(),
+        reviewComment: comment ?? null,
+        updatedAt: new Date()
+      })
+      .where(eq(attendanceCorrectionRequests.id, req.params.id))
+      .returning();
+    return reviewed;
+  });
+
+  log.info('Attendance correction reviewed', { correctionId: req.params.id, decision });
+
+  res.json({ success: true, data: result, requestId });
 }));
 
 export default router;

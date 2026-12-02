@@ -5,12 +5,14 @@ import { authMiddleware } from '../../middleware/auth';
 import { requirePermission, requireRole } from '../../middleware/rbac';
 import { db } from '../../db';
 import { auditLogs, users } from '../../db/schema';
-import { eq, and, ilike, or, desc, asc, count, gte, lte, sql, alias } from 'drizzle-orm';
+import { eq, and, ilike, or, desc, asc, count, gte, lte, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { paginationParamsSchema } from '@peoplecore/shared';
 import { logger } from '../../utils/logger';
 import { UserRole } from '@peoplecore/shared';
 
 const router = Router();
+const auditUser = alias(users, 'u');
 
 router.use(authMiddleware);
 router.use(requirePermission('audit:read'));
@@ -31,7 +33,7 @@ router.get('/', asyncHandler(async (req, res) => {
     action: auditLogs.action,
     performedBy: auditLogs.performedBy,
     performedByName: sql<string>`u.first_name || ' ' || u.last_name`.as('performed_by_name'),
-    performedByEmail: users.email,
+    performedByEmail: auditUser.email,
     performedAt: auditLogs.performedAt,
     oldValues: auditLogs.oldValues,
     newValues: auditLogs.newValues,
@@ -40,7 +42,7 @@ router.get('/', asyncHandler(async (req, res) => {
     requestId: auditLogs.requestId
   })
   .from(auditLogs)
-  .leftJoin(alias(users, 'u'), eq(auditLogs.performedBy, alias(users, 'u').id));
+  .leftJoin(auditUser, eq(auditLogs.performedBy, auditUser.id));
 
   const conditions = [];
 
@@ -120,7 +122,7 @@ router.get('/:id', asyncHandler(async (req, res) => {
     requestId: auditLogs.requestId
   })
   .from(auditLogs)
-  .leftJoin(users.as('u'), eq(auditLogs.performedBy, users.as('u').id))
+  .leftJoin(auditUser, eq(auditLogs.performedBy, auditUser.id))
   .where(eq(auditLogs.id, req.params.id))
   .limit(1);
 
@@ -160,7 +162,7 @@ router.get('/entity/:entityType/:entityId', asyncHandler(async (req, res) => {
     requestId: auditLogs.requestId
   })
   .from(auditLogs)
-  .leftJoin(users.as('u'), eq(auditLogs.performedBy, users.as('u').id))
+  .leftJoin(auditUser, eq(auditLogs.performedBy, auditUser.id))
   .where(and(eq(auditLogs.entityType, entityType), eq(auditLogs.entityId, entityId)));
 
   const sortColumn = sortBy ? auditLogs[sortBy as keyof typeof auditLogs] : auditLogs.performedAt;

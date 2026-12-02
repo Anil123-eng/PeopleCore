@@ -42,6 +42,7 @@ export async function auditMiddleware(req: Request, res: Response, next: NextFun
     try {
       const entityType = extractEntityType(req.path);
       const entityId = extractEntityId(req.path, req.params);
+      const safeEntityId = isUUID(entityId) ? entityId : extractResponseEntityId(responseBody);
       const action = mapMethodToAction(req.method);
 
       if (!entityType || action === 'view' && req.method === 'GET') {
@@ -51,9 +52,17 @@ export async function auditMiddleware(req: Request, res: Response, next: NextFun
         return;
       }
 
+      if (!safeEntityId) {
+        log.debug('Skipping audit log because the request has no single entity UUID', {
+          path: req.path,
+          method: req.method
+        });
+        return;
+      }
+
       await db.insert(auditLogs).values({
         entityType,
-        entityId,
+        entityId: safeEntityId,
         action,
         performedBy: userId,
         performedAt: new Date(),
@@ -94,6 +103,18 @@ function extractEntityId(path: string, params: Record<string, string>): string {
 function isUUID(str: string): boolean {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   return uuidRegex.test(str);
+}
+
+function extractResponseEntityId(body: unknown): string | undefined {
+  if (typeof body !== 'string') return undefined;
+
+  try {
+    const response = JSON.parse(body);
+    const id = response?.data?.id;
+    return typeof id === 'string' && isUUID(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function mapMethodToAction(method: string): 'create' | 'update' | 'delete' | 'view' | 'export' {

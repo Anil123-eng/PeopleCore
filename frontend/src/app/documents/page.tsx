@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, ChevronDown, ChevronUp, Calendar, FileText, Download, Eye, AlertCircle, Shield } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
+import { Plus, FileText, Eye } from 'lucide-react';
 import Link from 'next/link';
 import { Document, DocumentType, Employee } from '@/types';
 
@@ -78,14 +79,14 @@ export default function DocumentsPage() {
 
         <form className="card p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value as DocumentType | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
+            <select id="documents-type-filter" aria-label="Filter documents by type" value={typeFilter} onChange={e => { setTypeFilter(e.target.value as DocumentType | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
               {typeOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
-            <select value={employeeFilter} onChange={e => { setEmployeeFilter(e.target.value); setPagination(p => ({ ...p, page: 1 })); }} className="input">
+            <select id="documents-employee-filter" aria-label="Filter documents by employee" value={employeeFilter} onChange={e => { setEmployeeFilter(e.target.value); setPagination(p => ({ ...p, page: 1 })); }} className="input">
               <option value="">All Employees</option>
               {employees.map(e => <option key={e.id} value={e.id}>{e.user?.firstName} {e.user?.lastName} ({e.employeeNumber})</option>)}
             </select>
-            <select value={confidentialFilter} onChange={e => { setConfidentialFilter(e.target.value as 'true' | 'false' | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
+            <select id="documents-confidential-filter" aria-label="Filter documents by confidentiality" value={confidentialFilter} onChange={e => { setConfidentialFilter(e.target.value as 'true' | 'false' | ''); setPagination(p => ({ ...p, page: 1 })); }} className="input">
               <option value="">All</option>
               <option value="true">Confidential</option>
               <option value="false">Non-Confidential</option>
@@ -96,24 +97,25 @@ export default function DocumentsPage() {
 
         <div className="card">
           <div className="overflow-x-auto"><table className="w-full">
+            <caption className="sr-only">Employee documents</caption>
             <thead className="bg-gray-50"><tr>
               {[{key:'name',label:'Name',sortable:true},{key:'employee',label:'Employee',sortable:false},{key:'type',label:'Type',sortable:true},{key:'size',label:'Size',sortable:false},{key:'uploaded',label:'Uploaded',sortable:true},{key:'confidential',label:'Confidential',sortable:true},{key:'actions',label:'Actions',sortable:false}].map(col => (
-                <th key={col.key} className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100" onClick={()=>col.sortable&&handleSort(col.key)} style={{userSelect:'none'}}>
-                  <div className="flex items-center gap-1">{col.label}{col.sortable&&sortBy===col.key&&(sortOrder==='asc'?<ChevronUp className="w-4 h-4"/>:<ChevronDown className="w-4 h-4"/>)}</div>
-                </th>
+                <SortableHeader key={col.key} columnKey={col.key} label={col.label} sortable={col.sortable} sortBy={sortBy} sortOrder={sortOrder} onSort={handleSort} />
               ))}</tr></thead>
-            <tbody className="divide-y divide-gray-200">{documents.map(d => (<tr key={d.id} className="hover:bg-gray-50">
+            <tbody className="divide-y divide-gray-200">{documents.length === 0 ? (
+              <tr><td colSpan={7} className="px-6 py-8 text-center text-gray-500">No documents found.</td></tr>
+            ) : documents.map(d => (<tr key={d.id} className="hover:bg-gray-50">
               <td className="px-6 py-4 whitespace-nowrap"><div className="flex items-center gap-2"><FileText className="w-5 h-5 text-primary-600"/><span className="text-sm font-medium text-gray-900">{d.name}</span></div></td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{d.employee?.user?.firstName} {d.employee?.user?.lastName} ({d.employee?.employeeNumber})</td>
               <td className="px-6 py-4 whitespace-nowrap"><span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${getTypeColor(d.type)}`}>{d.type.replace('_', ' ')}</span></td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{(d.fileSize/1024).toFixed(1)} KB</td>
               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{new Date(d.createdAt).toLocaleDateString()}</td>
               <td className="px-6 py-4 whitespace-nowrap"><span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${d.isConfidential ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>{d.isConfidential ? 'Yes' : 'No'}</span></td>
-              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium"><a href={d.fileUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:text-primary-900 mr-3"><Eye className="w-4 h-4 inline mr-1"/>View</a><Link href={`/documents/${d.id}`} className="text-gray-600 hover:text-gray-900">Details</Link></td>
+              <td className="px-6 py-4 whitespace-nowrap text-sm font-medium"><a href={d.fileUrl} target="_blank" rel="noopener noreferrer" aria-label={`View document ${d.name} (opens in a new tab)`} className="text-primary-600 hover:text-primary-900 mr-3"><Eye aria-hidden="true" className="w-4 h-4 inline mr-1"/>View</a><Link href={`/documents/${d.id}`} aria-label={`Details for ${d.name}`} className="text-gray-600 hover:text-gray-900">Details</Link></td>
             </tr>))}</tbody></table></div>
           {pagination.totalPages>1&&<div className="px-6 py-4 border-t border-gray-200 flex items-center justify-between"><div className="text-sm text-gray-600">Showing {(pagination.page-1)*pagination.limit+1} to {Math.min(pagination.page*pagination.limit,pagination.total)} of {pagination.total}</div><div className="flex gap-2"><button onClick={()=>setPagination(p=>({...p,page:p.page-1}))} disabled={pagination.page===1} className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50">Previous</button><button onClick={()=>setPagination(p=>({...p,page:p.page+1}))} disabled={pagination.page===pagination.totalPages} className="px-3 py-1 border border-gray-300 rounded text-sm disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50">Next</button></div></div>}
         </div>
-        {error&&<div className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
+        {error&&<div role="alert" className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
       </div>
     </DashboardLayout>
   );

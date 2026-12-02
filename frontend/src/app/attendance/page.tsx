@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
-import { Plus, Search, Filter, ChevronDown, ChevronUp, Calendar, Clock, User, Download } from 'lucide-react';
+import { SortableHeader } from '@/components/ui/SortableHeader';
+import { SummarySection } from '@/components/dashboard/SummarySection';
+import { Plus, Search, Calendar, User, Download } from 'lucide-react';
 import Link from 'next/link';
 import { Attendance, AttendanceStatus, Employee, Shift } from '@/types';
 
@@ -117,6 +119,22 @@ export default function AttendancePage() {
     }
   };
 
+  const statusChartColors: Record<string, string> = {
+    present: '#16a34a',
+    absent: '#dc2626',
+    late: '#eab308',
+    early_departure: '#f97316',
+    overtime: '#9333ea',
+    on_leave: '#2563eb',
+    holiday: '#6b7280',
+  };
+
+  const statusCounts = records.reduce<Record<string, number>>((acc, r) => {
+    acc[r.status] = (acc[r.status] || 0) + 1;
+    return acc;
+  }, {});
+  const totalOvertime = records.reduce((sum, r) => sum + (r.overtimeMinutes || 0), 0);
+
   if (loading && records.length === 0) {
     return (
       <DashboardLayout>
@@ -130,28 +148,47 @@ export default function AttendancePage() {
   return (
     <DashboardLayout>
       <div className="space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Attendance</h1>
             <p className="text-gray-600 mt-1">Track employee attendance records</p>
           </div>
-          <div className="flex gap-3">
-            <Link href="/attendance/new" className="btn-primary">
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+            <Link href="/attendance/new" className="btn-primary w-full justify-center sm:w-auto">
               <Plus className="w-4 h-4 mr-2" />
               Record Attendance
             </Link>
-            <Link href="/attendance/bulk" className="btn-secondary">
+            <Link href="/attendance/bulk" className="btn-secondary w-full justify-center sm:w-auto">
               <Download className="w-4 h-4 mr-2" />
               Bulk Import
             </Link>
           </div>
         </div>
 
+        <SummarySection
+          title="Attendance & Leave Summary"
+          subtitle="Live snapshot for the selected date range and filters"
+          metrics={[
+            { label: 'Total Records', value: pagination.total },
+            { label: 'On This Page', value: records.length },
+            { label: 'Present', value: statusCounts['present'] || 0 },
+            { label: 'Overtime (min)', value: totalOvertime },
+          ]}
+          chartLabel="Attendance status (current page)"
+          chart={Object.entries(statusCounts).map(([label, value]) => ({
+            label: label.replace('_', ' '),
+            value,
+            color: statusChartColors[label] ?? '#6b7280',
+          }))}
+        />
+
         <form className="card p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <label htmlFor="attendance-search" className="sr-only">Search attendance by employee</label>
+              <Search aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-5 h-5" />
               <input
+                id="attendance-search"
                 type="text"
                 placeholder="Search by employee name..."
                 value={search}
@@ -160,6 +197,8 @@ export default function AttendancePage() {
               />
             </div>
             <select
+              id="attendance-status-filter"
+              aria-label="Filter attendance by status"
               value={statusFilter}
               onChange={(e) => { setStatusFilter(e.target.value as AttendanceStatus | ''); setPagination(prev => ({ ...prev, page: 1 })); }}
               className="input"
@@ -167,6 +206,8 @@ export default function AttendancePage() {
               {statusOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
             </select>
             <select
+              id="attendance-employee-filter"
+              aria-label="Filter attendance by employee"
               value={employeeFilter}
               onChange={(e) => { setEmployeeFilter(e.target.value); setPagination(prev => ({ ...prev, page: 1 })); }}
               className="input"
@@ -175,6 +216,8 @@ export default function AttendancePage() {
               {employees.map(e => <option key={e.id} value={e.id}>{e.user?.firstName} {e.user?.lastName} ({e.employeeNumber})</option>)}
             </select>
             <select
+              id="attendance-shift-filter"
+              aria-label="Filter attendance by shift"
               value={shiftFilter}
               onChange={(e) => { setShiftFilter(e.target.value); setPagination(prev => ({ ...prev, page: 1 })); }}
               className="input"
@@ -185,12 +228,12 @@ export default function AttendancePage() {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <label className="label">Start Date</label>
-              <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="input" />
+              <label htmlFor="attendance-start-date" className="label">Start Date</label>
+              <input id="attendance-start-date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="input" />
             </div>
             <div>
-              <label className="label">End Date</label>
-              <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="input" />
+              <label htmlFor="attendance-end-date" className="label">End Date</label>
+              <input id="attendance-end-date" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="input" />
             </div>
             <div className="flex items-end">
               <button type="button" onClick={fetchData} className="btn-primary w-full">
@@ -203,6 +246,7 @@ export default function AttendancePage() {
         <div className="card">
           <div className="overflow-x-auto">
             <table className="w-full">
+              <caption className="sr-only">Attendance records</caption>
               <thead className="bg-gray-50">
                 <tr>
                   {[
@@ -216,22 +260,22 @@ export default function AttendancePage() {
                     { key: 'overtime', label: 'Overtime', sortable: false },
                     { key: 'actions', label: 'Actions', sortable: false }
                   ].map(col => (
-                    <th
+                    <SortableHeader
                       key={col.key}
-                      className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                      onClick={() => col.sortable && handleSort(col.key)}
-                      style={{ userSelect: 'none' }}
-                    >
-                      <div className="flex items-center gap-1">
-                        {col.label}
-                        {col.sortable && sortBy === col.key && (sortOrder === 'asc' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />)}
-                      </div>
-                    </th>
+                      columnKey={col.key}
+                      label={col.label}
+                      sortable={col.sortable}
+                      sortBy={sortBy}
+                      sortOrder={sortOrder}
+                      onSort={handleSort}
+                    />
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {records.map(record => (
+                {records.length === 0 ? (
+                  <tr><td colSpan={9} className="px-6 py-8 text-center text-gray-500">No attendance records found.</td></tr>
+                ) : records.map(record => (
                   <tr key={record.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                       <Calendar className="w-4 h-4 inline mr-1" />
@@ -288,7 +332,7 @@ export default function AttendancePage() {
           )}
         </div>
 
-        {error && <div className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
+        {error && <div role="alert" className="text-center py-8 text-red-600"><p>{error}</p><button onClick={fetchData} className="btn-primary mt-2">Retry</button></div>}
       </div>
     </DashboardLayout>
   );

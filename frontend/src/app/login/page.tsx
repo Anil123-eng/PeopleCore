@@ -45,7 +45,7 @@ export default function LoginPage() {
       login(user, accessToken, refreshToken);
       
       toast.success('Welcome back!');
-      router.push('/');
+      router.push('/dashboard');
     } catch (err: any) {
       const message = err.response?.data?.error?.message || 'Login failed';
       toast.error(message);
@@ -75,6 +75,8 @@ export default function LoginPage() {
                 <input
                   id="email"
                   type="email"
+                  aria-invalid={Boolean(errors.email)}
+                  aria-describedby={errors.email ? 'login-email-error' : undefined}
                   autoComplete="email"
                   {...register('email')}
                   className="input"
@@ -82,7 +84,7 @@ export default function LoginPage() {
                   disabled={isLoading}
                 />
                 {errors.email && (
-                  <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>
+                  <p id="login-email-error" role="alert" className="mt-1 text-sm text-red-600">{errors.email.message}</p>
                 )}
               </div>
               
@@ -92,6 +94,8 @@ export default function LoginPage() {
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
+                    aria-invalid={Boolean(errors.password)}
+                    aria-describedby={errors.password ? 'login-password-error' : undefined}
                     autoComplete="current-password"
                     {...register('password')}
                     className="input pr-10"
@@ -103,12 +107,14 @@ export default function LoginPage() {
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                     disabled={isLoading}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? <EyeOff aria-hidden="true" className="w-5 h-5" /> : <Eye aria-hidden="true" className="w-5 h-5" />}
                   </button>
                 </div>
                 {errors.password && (
-                  <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
+                  <p id="login-password-error" role="alert" className="mt-1 text-sm text-red-600">{errors.password.message}</p>
                 )}
               </div>
               

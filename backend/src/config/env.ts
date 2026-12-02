@@ -26,6 +26,7 @@ const envSchema = z.object({
   
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(900000),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(100),
+  RATE_LIMIT_AUTH_MAX: z.coerce.number().default(10),
   
   CORS_ORIGIN: z.string().default('http://localhost:3000'),
   
@@ -64,3 +65,50 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+// Production secret validation: missing or weak production secrets must prevent startup.
+// Development/test environments are intentionally allowed to use weaker default secrets.
+const NODE_ENV = env.NODE_ENV;
+
+if (NODE_ENV === 'production') {
+  const WEAK_SECRET_PATTERNS = [
+    'change-in-production',
+    'dev-secret',
+    'dev-refresh',
+    'test-secret',
+    'test-refresh',
+    'your-super-secret',
+    'default-secret',
+    'placeholder',
+    'example',
+  ];
+
+  function isWeakSecret(value: string): boolean {
+    const lower = value.toLowerCase();
+    return WEAK_SECRET_PATTERNS.some((pattern) => lower.includes(pattern));
+  }
+
+  const productionSecrets: Record<string, string> = {
+    JWT_SECRET: env.JWT_SECRET,
+    JWT_REFRESH_SECRET: env.JWT_REFRESH_SECRET,
+  };
+
+  const invalidSecrets: string[] = [];
+
+  for (const [name, value] of Object.entries(productionSecrets)) {
+    if (!value || value.length < 64) {
+      invalidSecrets.push(`${name} must be at least 64 characters in production`);
+    }
+    if (isWeakSecret(value)) {
+      invalidSecrets.push(`${name} must not be a default/weak secret in production`);
+    }
+  }
+
+  if (invalidSecrets.length > 0) {
+    console.error('Production secret validation failed:');
+    for (const message of invalidSecrets) {
+      console.error(` - ${message}`);
+    }
+    process.exit(1);
+  }
+}
